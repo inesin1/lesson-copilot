@@ -10,6 +10,7 @@ const state = {
   lastRawAnswer: '',
   pendingCalendarName: null,
   locale: 'en',
+  keyConfigured: false,
 };
 const copy = (key, params) => window.lessonCopilotLocale.t(state.locale, key, params);
 let visibleStatus = { key: 'ready' };
@@ -134,6 +135,37 @@ function getActiveStudent() {
 }
 
 const overlayMenu = document.getElementById('overlayMenu');
+const settingsDialog = document.getElementById('settingsDialog');
+const apiKeyInput = document.getElementById('apiKeyInput');
+const settingsError = document.getElementById('settingsError');
+const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
+
+function openSettings() {
+  overlayMenu.hidePopover();
+  if (settingsDialog.open) return;
+  settingsError.textContent = '';
+  settingsDialog.showModal();
+  apiKeyInput.focus();
+}
+
+document.getElementById('settingsBtn').onclick = openSettings;
+document.getElementById('closeSettingsBtn').onclick = () => settingsDialog.close();
+document.getElementById('openKeyPage').onclick = () => run(window.api.openKeyPage);
+settingsDialog.onclose = () => { apiKeyInput.value = ''; };
+document.getElementById('settingsForm').onsubmit = async (event) => {
+  event.preventDefault();
+  settingsError.textContent = '';
+  saveApiKeyBtn.disabled = true;
+  try {
+    await window.api.saveApiKey(apiKeyInput.value);
+    settingsDialog.close();
+  } catch (error) {
+    settingsError.textContent = errorMessage(error);
+  } finally {
+    saveApiKeyBtn.disabled = false;
+  }
+};
+
 const notesPanel = document.getElementById('notesPanel');
 const conversation = document.getElementById('conversation');
 const transcriptToggle = document.getElementById('transcriptToggle');
@@ -206,6 +238,7 @@ function renderState() {
   calCreateBtn.disabled = contextLocked();
   deleteStudentBtn.disabled = contextLocked();
   newLessonBtn.disabled = contextLocked() || !state.hasLesson;
+  document.getElementById('settingsBtn').disabled = contextLocked();
   recBtn.disabled = !active || state.recordingBusy || togglingRecording ||
     (!state.isRecording && (state.summarySaved || state.tutorBusy));
   recBtn.classList.toggle('active', state.isRecording);
@@ -449,6 +482,7 @@ function closeStudentModal() {
 
 recBtn.onclick = () => run(async () => {
   if (togglingRecording) return;
+  if (!state.isRecording && !state.keyConfigured) return openSettings();
   const active = !state.isRecording;
   togglingRecording = true;
   renderState();
@@ -579,6 +613,7 @@ deleteStudentBtn.onclick = async () => {
 document.getElementById('grabClipBtn').onclick = () => run(window.api.grabClipboardContext);
 for (const button of document.querySelectorAll('[data-act]')) {
   button.onclick = () => {
+    if (!state.keyConfigured) return openSettings();
     overlayMenu.hidePopover();
     void run(() => window.api.triggerAction(button.dataset.act));
   };
@@ -586,6 +621,7 @@ for (const button of document.querySelectorAll('[data-act]')) {
 function sendCustomAsk() {
   const question = customAskInput.value.trim();
   if (!question) return;
+  if (!state.keyConfigured) return openSettings();
   void run(() => window.api.triggerAction('custom', question));
 }
 copyAnswerBtn.onclick = () => run(() => window.api.copyText(state.lastRawAnswer));
@@ -679,6 +715,7 @@ renderState();
 void run(async () => {
   const initial = await window.api.getState();
   applyState(initial);
+  if (!state.keyConfigured) openSettings();
   transcriptEl.replaceChildren();
   for (const line of initial.transcript) appendTranscript(line);
   transcriptEl.scrollTop = transcriptEl.scrollHeight;

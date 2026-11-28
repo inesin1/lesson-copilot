@@ -3,15 +3,16 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import {
-  app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, screen,
+  app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, screen, shell,
   type IpcMainEvent, type IpcMainInvokeEvent,
 } from 'electron'
 import { AudioTee, type AudioTeeEvents } from 'audiotee'
 import { LinuxAudio } from './audio/linux-audio.js'
 import { VadSegmenter } from './audio/wav.js'
 import { StudentStore } from './storage.js'
+import { loadApiKey, saveApiKey } from './api-key.js'
 import { findCurrentOrUpcomingLesson } from './calendar.js'
-import { askTutor, generateSummaryAndHomework, requireApiKey, transcribeAudio } from './copilot/openrouter.js'
+import { askTutor, generateSummaryAndHomework, getApiKey, requireApiKey, transcribeAudio } from './copilot/openrouter.js'
 import { AppMessageError, isLocale, t } from '../shared/i18n.cjs'
 import type { CalendarSyncResult, Locale, LocalizedMessage, TutorAction, Utterance } from '../shared/types.js'
 
@@ -19,9 +20,8 @@ const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const APP_NAME = 'Lesson Copilot'
 const platform = process.platform
 const RENDERER = path.join(PROJECT_ROOT, 'src', 'renderer', 'index.html')
-dotenv.config({ path: path.join(PROJECT_ROOT, '.env') })
-
 app.setName(APP_NAME)
+dotenv.config({ path: path.join(app.isPackaged ? app.getPath('userData') : PROJECT_ROOT, '.env') })
 if (!app.requestSingleInstanceLock()) app.exit(0)
 
 let store: StudentStore
@@ -99,6 +99,7 @@ function getState() {
   return {
     locale,
     platform,
+    keyConfigured: Boolean(getApiKey()),
     students: store.getAll(),
     activeStudentId,
     classroomNotes: lesson.notes,
@@ -568,6 +569,13 @@ function handle<Args extends unknown[], Result>(channel: string, handler: (...ar
 }
 
 handle('get-state', getState)
+handle('save-api-key', (key: unknown) => {
+  ensureCanSwitch()
+  saveApiKey(app.getPath('userData'), key)
+  broadcastState()
+  status('apiKeySaved')
+})
+handle('open-key-page', () => shell.openExternal('https://openrouter.ai/keys'))
 handle('set-locale', (next: unknown) => {
   if (!isLocale(next)) throw new AppMessageError('invalidRequest')
   if (next !== locale) saveLocale(next)
@@ -665,7 +673,9 @@ ipcMain.on('quit-app', (event) => { if (fromOverlay(event)) app.quit() })
 app.whenReady().then(() => {
   try {
     locale = loadLocale()
-    store = new StudentStore(PROJECT_ROOT)
+    const userData = app.getPath('userData')
+    loadApiKey(userData)
+    store = new StudentStore(app.isPackaged ? userData : PROJECT_ROOT)
     activeStudentId = store.getAll()[0]?.id ?? ''
     lastCalendarSync.configured = Boolean(calendarUrl)
     createOverlay()

@@ -1,0 +1,34 @@
+appId: com.inesin1.lessoncopilot
+productName: Lesson Copilot
+asar: false
+npmRebuild: false
+directories:
+  output: release-builds
+files:
+  - dist/**/*
+  - src/renderer/**/*
+  - src/preload/index.cjs
+  - src/shared/i18n.cjs
+  - package.json
+  - LICENSE
+mac:
+  target: dmg
+  artifactName: Lesson-Copilot-${version}-mac-${arch}.${ext}
+  category: public.app-category.education
+  identity: "-"
+  notarize: false
+  hardenedRuntime: false
+  extendInfo:
+    NSMicrophoneUsageDescription: Lesson Copilot transcribes the teacher's microphone during a recorded lesson.
+    NSAudioCaptureUsageDescription: Lesson Copilot transcribes the sound from your lesson call.
+win:
+  target: nsis
+  artifactName: Lesson-Copilot-${version}-windows-${arch}.${ext}
+linux:
+  target: deb
+  category: Education
+  maintainer: Artyom Nesin <57822022+inesin1@users.noreply.github.com>
+  artifactName: Lesson-Copilot-${version}-linux-${arch}.${ext}
+deb:
+  recommends:
+    - pulseaudio-utils

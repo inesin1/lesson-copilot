@@ -9,11 +9,14 @@ function modelFor(key: 'STT_MODEL' | 'TUTOR_MODEL'): string {
   return !model || model === 'google/gemini-2.5-flash' ? DEFAULT_MODEL : model
 }
 
-export function requireApiKey(): string {
+export function getApiKey(): string | undefined {
   const key = process.env.OPENROUTER_API_KEY?.trim()
-  if (!key || key.includes('your-key-here')) {
-    throw new AppMessageError('apiKeyMissing')
-  }
+  return key && !key.includes('your-key-here') ? key : undefined
+}
+
+export function requireApiKey(): string {
+  const key = getApiKey()
+  if (!key) throw new AppMessageError('apiKeyMissing')
   return key
 }
 

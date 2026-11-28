@@ -1,0 +1,67 @@
+name: Build installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: mac
+            arch: arm64
+            extension: dmg
+          - os: macos-latest
+            target: mac
+            arch: x64
+            extension: dmg
+          - os: windows-latest
+            target: win
+            arch: x64
+            extension: exe
+          - os: ubuntu-latest
+            target: linux
+            arch: x64
+            extension: deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run package -- --${{ matrix.target }} --${{ matrix.arch }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Verify the installed Debian package
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./release-builds/Lesson-Copilot-*.deb
+          xvfb-run -a bash -eu -c '
+            lesson-copilot --remote-debugging-port=9229 --user-data-dir="$RUNNER_TEMP/lesson-copilot-installed" &
+            app_pid=$!
+            trap "kill $app_pid 2>/dev/null || true" EXIT
+            for attempt in {1..30}; do
+              if curl -fsS --max-time 2 http://127.0.0.1:9229/json/list 2>/dev/null | jq -e "any(.[]; .title == \"Lesson Copilot\" and (.url | endswith(\"/renderer/index.html\")))" >/dev/null; then
+                exit 0
+              fi
+              sleep 1
+            done
+            exit 1
+          '
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: installer-${{ matrix.target }}-${{ matrix.arch }}
+          path: release-builds/Lesson-Copilot-*.${{ matrix.extension }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

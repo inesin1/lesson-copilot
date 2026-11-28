@@ -179,3 +179,8 @@ input::placeholder { color: var(--muted); opacity: .8; }
   .quick-tools kbd { display: none; }
   .modal-foot { flex-wrap: wrap; }
 }
+
+.settings-form { overflow: auto; padding: 0 4px 8px; }
+.settings-form > p { margin-block: 6px 10px; }
+.settings-form .field { margin-top: 14px; }
+.settings-note { color: var(--muted); font-size: 11px; }

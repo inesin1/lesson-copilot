@@ -36,6 +36,7 @@
       </select>
     </label>
     <label class="menu-setting"><span data-copy="solidBackground">Solid background</span><input id="solidBackground" type="checkbox"></label>
+    <button id="settingsBtn" class="text-button" data-copy="openRouterSettings">OpenRouter settings</button>
     <div class="menu-rule"></div>
     <button id="newLessonBtn" class="text-button" data-copy="newLesson">New lesson</button>
     <button id="hideBtn" class="text-button" data-copy="hide">Hide window</button>
@@ -115,6 +116,22 @@
         <button id="saveStudentBtn" class="save-button" data-copy="save">Save profile</button>
       </div>
     </div>
+  </dialog>
+  <dialog id="settingsDialog" class="profile-dialog" aria-labelledby="settingsTitle">
+    <div class="modal-head">
+      <strong id="settingsTitle" data-copy="openRouterSettings">OpenRouter settings</strong>
+      <button id="closeSettingsBtn" class="icon-btn" type="button" data-copy-attr="aria-label:close">×</button>
+    </div>
+    <form id="settingsForm" class="settings-form">
+      <p data-copy="openRouterIntro">Lesson Copilot uses your OpenRouter account for transcripts and suggestions.</p>
+      <button id="openKeyPage" class="text-button" type="button" data-copy="getApiKey">Get an API key</button>
+      <label class="field"><span data-copy="apiKey">OpenRouter API key</span>
+        <input id="apiKeyInput" type="password" maxlength="512" autocomplete="off" spellcheck="false" required>
+      </label>
+      <p class="settings-note" data-copy="apiKeyStorage">The key stays on this device. If the system keyring is unavailable, it is saved in the local settings file.</p>
+      <p id="settingsError" class="modal-error" role="alert"></p>
+      <button id="saveApiKeyBtn" class="save-button" type="submit" data-copy="saveApiKey">Save key</button>
+    </form>
   </dialog>
   <script src="../shared/i18n.cjs"></script>
   <script src="locale.js"></script>

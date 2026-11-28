@@ -1,5 +1,11 @@
 const dictionaries = {
   en: {
+    openRouterSettings: "OpenRouter settings",
+    openRouterIntro: "Lesson Copilot uses your OpenRouter account for transcripts and suggestions.",
+    getApiKey: "Get an API key",
+    apiKey: "OpenRouter API key",
+    apiKeyStorage: "The key stays on this device. If the system keyring is unavailable, it is saved in the local settings file.",
+    saveApiKey: "Save key",
     menu: "Menu",
     solidBackground: "Solid background",
     copyCode: "Copy code",
@@ -77,6 +83,12 @@ const dictionaries = {
     confirm: "Confirm",
   },
   ru: {
+    openRouterSettings: "Настройки OpenRouter",
+    openRouterIntro: "Копилот использует ваш аккаунт OpenRouter для транскрипции и подсказок.",
+    getApiKey: "Получить ключ",
+    apiKey: "Ключ OpenRouter",
+    apiKeyStorage: "Ключ хранится на этом устройстве. Если системное хранилище ключей недоступно, он сохраняется в локальном файле настроек.",
+    saveApiKey: "Сохранить ключ",
     menu: "Меню",
     solidBackground: "Непрозрачный фон",
     copyCode: "Копировать код",
@@ -154,6 +166,12 @@ const dictionaries = {
     confirm: "Продолжить",
   },
   de: {
+    openRouterSettings: "OpenRouter-Einstellungen",
+    openRouterIntro: "Lesson Copilot nutzt Ihr OpenRouter-Konto für Transkripte und Vorschläge.",
+    getApiKey: "API-Schlüssel erstellen",
+    apiKey: "OpenRouter-API-Schlüssel",
+    apiKeyStorage: "Der Schlüssel bleibt auf diesem Gerät. Falls kein System-Schlüsselbund verfügbar ist, wird er in der lokalen Einstellungsdatei gespeichert.",
+    saveApiKey: "Schlüssel speichern",
     menu: "Menü",
     solidBackground: "Deckender Hintergrund",
     copyCode: "Code kopieren",

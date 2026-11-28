@@ -1,6 +1,6 @@
 # Lesson Copilot
 
-[![CI](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml) [Beta release](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.1) · [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md)
+[![CI](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml) [Download beta](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.2) · [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md)
 
 A desktop copilot for online teachers on macOS, Windows, and Linux. Follow a live transcript, get a question or exercise when a student gets stuck, and prepare a recap with homework after the lesson.
 
@@ -10,23 +10,36 @@ Use it for a programming lesson, language tutoring, or any other subject. A stud
 
 [Russian lesson on a light background](docs/language-lesson-light.png)
 
-## Quick start
+## Install the beta
 
-You need Node.js 22 or newer and an [OpenRouter API key](https://openrouter.ai/keys).
+Download the installer for your computer from [GitHub Releases](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.2). The installers include the Electron runtime.
+
+| Platform | Installer |
+| --- | --- |
+| macOS 14.2+ | Open the `.dmg` for Apple silicon (`arm64`) or Intel (`x64`). Drag **Lesson Copilot** to **Applications**. |
+| Windows 10/11 (x64) | Run the `.exe` installer, then open **Lesson Copilot** from the Start menu. |
+| Debian or Ubuntu (x64) | Install the downloaded `.deb` with `sudo apt install ./Lesson-Copilot-2.0.0-beta.2-linux-x64.deb`, then open **Lesson Copilot** from the app menu. |
+
+The macOS beta is not notarized, and the Windows installer is not Authenticode-signed. macOS Gatekeeper or Windows SmartScreen may show a warning. The release includes SHA-256 checksums. On macOS, see [Apple's guidance](https://support.apple.com/en-us/102445) for opening a trusted app from outside the App Store.
+
+On first launch, paste your [OpenRouter API key](https://openrouter.ai/keys) into **OpenRouter settings** and save it. Add a learner and enter the lesson topic. Use the overlay menu to change the key or switch interface languages.
+
+To build from source, install Node.js 22 or newer and run these commands.
 
 ```sh
-git clone --branch v2.0.0-beta.1 https://github.com/inesin1/lesson-copilot.git
+git clone --branch v2.0.0-beta.2 https://github.com/inesin1/lesson-copilot.git
 cd lesson-copilot
 npm ci
+npm start
 ```
 
-Copy `.env.example` to `.env` (`cp .env.example .env` on macOS and Linux, or `Copy-Item .env.example .env` in PowerShell). Set `OPENROUTER_API_KEY` in `.env`, then run `npm start`. Choose a language in the overlay and add a student. Enter a subject such as **Intro to Python** or **Russian as a foreign language**, then enter the topic for this lesson.
+Source installs also accept `OPENROUTER_API_KEY` in a local `.env` copied from `.env.example`.
 
 ### Audio setup
 
 | Platform | System audio |
 | --- | --- |
-| macOS 14.2+ | Allow microphone access and **System Audio Recording Only** under **System Settings → Privacy & Security**. If macOS skips the system audio prompt, add the terminal or editor used to launch the copilot, then restart it. |
+| macOS 14.2+ | Allow microphone access and **System Audio Recording Only** under **System Settings → Privacy & Security**. If macOS skips the system audio prompt, add Lesson Copilot, or the terminal or editor for a source checkout, then restart it. |
 | Windows 10/11 | Captures the playback device through Windows audio loopback. Allow desktop apps to use the microphone in Windows privacy settings. |
 | Linux | Captures the default playback monitor with `parec`. Install `pulseaudio-utils` on Debian or Ubuntu and use PulseAudio or PipeWire with its PulseAudio-compatible server running. |
 
@@ -56,13 +69,15 @@ Global shortcuts and screen capture on Wayland depend on the desktop portal. The
 
 ## Optional calendar
 
-Set `CALENDAR_ICAL_URL` to a private iCalendar feed. For Google Calendar, use the **Secret address in iCal format** under **Integrate calendar**. You can use a separate lesson calendar or set `CALENDAR_KEYWORDS` to match your own event titles. Add the names used in event titles as aliases on student profiles.
+Set `CALENDAR_ICAL_URL` in `.env` to a private iCalendar feed. Use the app user-data directory for an installed copy and the checkout root when running from source. For Google Calendar, use the **Secret address in iCal format** under **Integrate calendar**. You can use a separate lesson calendar or set `CALENDAR_KEYWORDS` to match your own event titles. Add the names used in event titles as aliases on student profiles.
 
 Calendar sync looks for a current lesson or one starting within 25 minutes. It selects an unambiguous match when the current lesson context is clear. It supports one-time events, weekly repeats, and individual reschedules or cancellations. `GOOGLE_CALENDAR_ICAL_URL` remains available as a fallback for earlier installs.
 
 ## Data and screen sharing
 
-- Student profiles and completed recaps stay in `data/students.json`. Interface settings are saved in the app's per-user data directory. Active lesson transcripts and audio are kept in memory.
+- Student profiles and completed recaps stay in `data/students.json`. For installed copies, that path is relative to the app user-data directory. Source checkouts keep their existing file in the checkout.
+- The app user-data directory is normally `~/Library/Application Support/Lesson Copilot` on macOS, `%APPDATA%/Lesson Copilot` on Windows, and `$XDG_CONFIG_HOME/Lesson Copilot` (default `~/.config/Lesson Copilot`) on Linux. To move from the source beta, close the app and copy the existing `data/students.json` into that directory's `data` folder.
+- Keys saved in the UI use the operating system's keyring when available. Otherwise the key is stored in the local settings file with owner-only access on Linux. Active lesson transcripts and audio are kept in memory.
 - OpenRouter receives audio during recording. Copilot requests send relevant profile details, notes, and transcript excerpts. The screen action also sends an image of the selected display. Allow screen capture if the system prompts you. Wayland may show a display picker. Get the participants' consent before recording and check what is visible before sending a screenshot.
 - Overlay exclusion from screen sharing depends on the operating system and the sharing app. The overlay can appear in a full-display share, including on Linux and in macOS apps using ScreenCaptureKit. To keep it off the shared display, share a specific window or hide the overlay. See the [Electron documentation](https://www.electronjs.org/docs/latest/api/browser-window#winsetcontentprotectionenable-macos-windows).
 

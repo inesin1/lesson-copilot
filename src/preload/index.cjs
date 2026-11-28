@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('get-state'),
+  saveApiKey: (key) => ipcRenderer.invoke('save-api-key', key),
+  openKeyPage: () => ipcRenderer.invoke('open-key-page'),
   setLocale: (locale) => ipcRenderer.invoke('set-locale', locale),
   selectStudent: (id) => ipcRenderer.invoke('select-student', id),
   saveStudent: (student) => ipcRenderer.invoke('save-student', student),

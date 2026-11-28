@@ -1,7 +1,7 @@
 {
   "name": "lesson-copilot",
   "productName": "Lesson Copilot",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "private": true,
   "description": "A desktop copilot for online teachers on macOS, Windows, and Linux.",
   "repository": {
@@ -18,7 +18,8 @@
     "start": "npm run build && node scripts/electron.cjs .",
     "dev": "npm start",
     "test": "npm run build && node --test test/*.test.mjs",
-    "test:smoke": "node test/run-electron-smoke.mjs"
+    "test:smoke": "node test/run-electron-smoke.mjs",
+    "package": "npm run build && electron-builder --publish never"
   },
   "dependencies": {
     "audiotee": "^0.0.6",
@@ -27,7 +28,9 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "electron": "^45.5.0",
+    "electron-builder": "26.18.0",
     "typescript": "^5.7.2"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "homepage": "https://github.com/inesin1/lesson-copilot"
 }

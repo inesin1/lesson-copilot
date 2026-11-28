@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, clipboard } from 'electron'
+import { app, BrowserWindow, clipboard, safeStorage } from 'electron'
 import { AudioTee } from 'audiotee'
 import { LinuxAudio } from './dist/main/audio/linux-audio.js'
 
@@ -15,7 +16,10 @@ setTimeout(() => fail(new Error('Electron smoke timed out')), 35000).unref()
 
 app.setPath('userData', fileURLToPath(new URL('./profile', import.meta.url)))
 app.commandLine.appendSwitch('use-fake-device-for-media-stream')
-process.env.OPENROUTER_API_KEY = 'offline-smoke-test'
+delete process.env.OPENROUTER_API_KEY
+safeStorage.isEncryptionAvailable = () => true
+safeStorage.getSelectedStorageBackend = () => 'test-keyring'
+safeStorage.encryptString = () => Buffer.from('encrypted-test-value')
 delete process.env.CALENDAR_ICAL_URL
 delete process.env.GOOGLE_CALENDAR_ICAL_URL
 
@@ -66,6 +70,18 @@ void app.whenReady().then(async () => {
     throw new Error(`Timed out waiting for ${condition}. Status: ${status}`)
   }
 
+  await until("document.querySelector('#settingsDialog').open")
+  await evaluate("document.querySelector('#apiKeyInput').value='invalid key'; document.querySelector('#settingsForm').requestSubmit(); true")
+  await until("document.querySelector('#settingsError').textContent.includes('valid OpenRouter')")
+  await evaluate("document.querySelector('#apiKeyInput').value='offline-smoke-test'; document.querySelector('#settingsForm').requestSubmit(); true")
+  await until("!document.querySelector('#settingsDialog').open")
+  const configured = await evaluate('window.api.getState()')
+  assert.equal(configured.keyConfigured, true)
+  assert.equal(JSON.stringify(configured).includes('offline-smoke-test'), false)
+  assert.deepEqual(JSON.parse(readFileSync(new URL('./profile/openrouter-key.json', import.meta.url), 'utf8')), {
+    encrypted: true,
+    value: Buffer.from('encrypted-test-value').toString('base64'),
+  })
   await until("document.querySelector('#studentSelect').options.length > 0")
   assert.equal((await evaluate('window.api.getState()')).platform, platform)
   assert.match(await evaluate('document.querySelector(".tool-button kbd").textContent'),
