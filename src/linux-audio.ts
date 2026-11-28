@@ -102,12 +102,12 @@ export class LinuxAudio extends EventEmitter {
         this.killTimer = setTimeout(() => {
           if (this.child !== child) return
           child.kill('SIGKILL')
-          this.killTimer = setTimeout(() => resolve(), 1000)
-          this.killTimer.unref()
+          if (this.child === child) this.killTimer = setTimeout(resolve, 1000)
         }, 1000)
-        this.killTimer.unref()
       }
     }).finally(() => {
+      if (this.killTimer) clearTimeout(this.killTimer)
+      this.killTimer = null
       this.stopPromise = null
       if (this.child === child) this.child = null
       this.stopping = false
