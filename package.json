@@ -3,7 +3,7 @@
   "productName": "Lesson Copilot",
   "version": "2.0.0",
   "private": true,
-  "description": "A macOS copilot for online teaching with live transcripts, in-lesson prompts, and student recaps.",
+  "description": "A desktop copilot for online teachers on macOS, Windows, and Linux.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/inesin1/lesson-copilot.git"
@@ -15,9 +15,10 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
-    "start": "tsc && env -u ELECTRON_RUN_AS_NODE electron .",
+    "start": "npm run build && node scripts/electron.cjs .",
     "dev": "npm start",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:smoke": "node test/run-electron-smoke.mjs"
   },
   "dependencies": {
     "audiotee": "^0.0.6",

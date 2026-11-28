@@ -51,8 +51,10 @@ const historyWrap = document.getElementById('historyWrap');
 const mHistory = document.getElementById('mHistory');
 const deleteStudentBtn = document.getElementById('deleteStudentBtn');
 
-let audioCtx = null;
 let micStream = null;
+let systemStream = null;
+let micCapture = null;
+let systemCapture = null;
 let togglingRecording = false;
 let topicStudentId = '';
 let topicTimer;
@@ -133,6 +135,11 @@ function getActiveStudent() {
 
 function renderState() {
   window.lessonCopilotLocale.apply(state.locale);
+  const shortcutPrefix = state.platform === 'darwin' ? '⌘⇧' : 'Ctrl+Shift+';
+  for (const key of ['1', '2', '3', '4', 'S', '5']) {
+    const shortcut = document.querySelector(`[data-shortcut="${key}"]`);
+    if (shortcut) shortcut.textContent = `${shortcutPrefix}${key}`;
+  }
   studentSelect.replaceChildren();
   if (!state.students.length) studentSelect.add(new Option(copy('noLearners'), ''));
   for (const s of state.students) {
@@ -226,18 +233,10 @@ function renderCalendar(cal) {
   }
 }
 
-// === Mic capture (16kHz mono PCM via AudioWorklet) ===
-async function startMic() {
-  micStream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
-  });
-  const stream = micStream;
-  const track = stream.getAudioTracks()[0];
-  track.addEventListener('ended', () => {
-    if (micStream === stream) void run(window.api.micEnded);
-  });
-  audioCtx = new AudioContext({ sampleRate: 16000 });
-
+// === Shared 16kHz mono PCM AudioWorklet capture ===
+async function attachPcmCapture(stream, send, onFailure) {
+  const context = new AudioContext({ sampleRate: 16000 });
+  let node;
   const workletCode = `
     class PcmProcessor extends AudioWorkletProcessor {
       constructor() { super(); this.buf = []; }
@@ -262,33 +261,91 @@ async function startMic() {
     new Blob([workletCode], { type: 'application/javascript' }),
   );
   try {
-    await audioCtx.audioWorklet.addModule(blobUrl);
-  } finally {
-    URL.revokeObjectURL(blobUrl);
-  }
+    await context.audioWorklet.addModule(blobUrl);
+  } catch (error) {
+    if (context.state !== 'closed') await context.close();
+    throw error;
+  } finally { URL.revokeObjectURL(blobUrl); }
 
-  const src = audioCtx.createMediaStreamSource(micStream);
-  const node = new AudioWorkletNode(audioCtx, 'pcm-processor');
-  node.port.onmessage = (event) => window.api.sendMicPcm(event.data);
-  node.onprocessorerror = () => {
-    if (micStream !== stream) return;
-    void run(async () => {
-      await stopMic();
-      await window.api.micEnded();
+  try {
+    const src = context.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(context, 'pcm-processor', {
+      channelCount: 1,
+      channelCountMode: 'explicit',
+      channelInterpretation: 'speakers',
     });
-  };
-  const muted = audioCtx.createGain();
-  muted.gain.value = 0;
-  src.connect(node).connect(muted).connect(audioCtx.destination);
-  await audioCtx.resume();
+    node.port.onmessage = (event) => send(event.data);
+    node.onprocessorerror = onFailure;
+    const muted = context.createGain();
+    muted.gain.value = 0;
+    src.connect(node).connect(muted).connect(context.destination);
+    await context.resume();
+    return { context, node, src, muted };
+  } catch (error) {
+    if (context.state !== 'closed') await context.close();
+    throw error;
+  }
 }
 
-async function stopMic() {
-  const context = audioCtx;
-  micStream?.getTracks().forEach((track) => track.stop());
-  micStream = null;
-  audioCtx = null;
-  if (context && context.state !== 'closed') await context.close();
+async function stopCapture(kind) {
+  const capture = kind === 'mic' ? micCapture : systemCapture;
+  const stream = kind === 'mic' ? micStream : systemStream;
+  if (kind === 'mic') { micCapture = null; micStream = null; }
+  else { systemCapture = null; systemStream = null; }
+  stream?.getTracks().forEach((track) => track.stop());
+  if (capture?.context && capture.context.state !== 'closed') await capture.context.close();
+}
+
+async function startMic() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+  });
+  micStream = stream;
+  const track = stream.getAudioTracks()[0];
+  track.addEventListener('ended', () => {
+    if (micStream !== stream) return;
+    void run(async () => { await stopCapture('mic'); await window.api.micEnded(); });
+  });
+  try {
+    const capture = await attachPcmCapture(stream, (samples) => window.api.sendMicPcm(samples), () => {
+      if (micStream === stream) void run(async () => { await stopCapture('mic'); await window.api.micEnded(); });
+    });
+    if (micStream !== stream) {
+      if (capture.context.state !== 'closed') await capture.context.close();
+      return;
+    }
+    micCapture = capture;
+  } catch (error) {
+    await stopCapture('mic');
+    throw error;
+  }
+}
+
+async function startWindowsSystemAudio(request) {
+  if (!request) return;
+  const stream = await request;
+  // Electron requires a video track for display capture; this app only uses audio.
+  stream.getVideoTracks().forEach((track) => track.stop());
+  const track = stream.getAudioTracks()[0];
+  if (!track) { stream.getTracks().forEach((item) => item.stop()); throw new Error('No system audio track'); }
+  systemStream = stream;
+  track.addEventListener('ended', () => {
+    if (systemStream !== stream) return;
+    void run(async () => { await stopCapture('system'); await window.api.systemEnded(); });
+  });
+  try {
+    const capture = await attachPcmCapture(stream, (samples) => window.api.sendSystemPcm(samples), () => {
+      if (systemStream === stream) void run(async () => { await stopCapture('system'); await window.api.systemEnded(); });
+    });
+    if (systemStream !== stream) {
+      if (capture.context.state !== 'closed') await capture.context.close();
+      return;
+    }
+    systemCapture = capture;
+  } catch (error) {
+    await stopCapture('system');
+    throw error;
+  }
 }
 
 // === Modal ===
@@ -353,22 +410,38 @@ recBtn.onclick = () => run(async () => {
   renderState();
   try {
     if (!active) {
-      try { await stopMic(); } finally { await window.api.setRecording(false, false); }
+      try {
+        await Promise.all([stopCapture('mic'), stopCapture('system')]);
+      } finally {
+        await window.api.setRecording(false, false, false);
+      }
       return;
     }
+    // Invoke display capture while the Record click still supplies a user gesture.
+    let systemRequest;
+    if (state.platform === 'win32') {
+      try { systemRequest = navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }); }
+      catch (error) { systemRequest = Promise.reject(error); }
+    }
+    const systemStartup = state.platform === 'win32'
+      ? startWindowsSystemAudio(systemRequest).then(() => true, (error) => { showStatus(errorMessage(error)); return false; })
+      : Promise.resolve(false);
     let micError;
     try {
       showStatus({ key: 'recordingStarting' });
       await startMic();
     } catch (error) {
       micError = errorMessage(error);
-      await stopMic();
+      await stopCapture('mic');
     }
     try {
-      await window.api.setRecording(true, !!micStream?.getAudioTracks().some((track) => track.readyState === 'live'));
-      if (micError) showStatus({ key: 'systemOnlyMicDenied' });
+      await systemStartup;
+      const hasSystem = !!systemStream?.getAudioTracks().some((track) => track.readyState === 'live');
+      const hasMic = !!micStream?.getAudioTracks().some((track) => track.readyState === 'live');
+      await window.api.setRecording(true, hasMic, hasSystem);
+      if (micError && hasSystem) showStatus({ key: 'systemOnlyMicDenied' });
     } catch (error) {
-      await stopMic();
+      await Promise.all([stopCapture('mic'), stopCapture('system')]);
       throw error;
     }
   } finally {
@@ -533,7 +606,9 @@ function applyState(next) {
     transcriptEl.replaceChildren();
     for (const line of state.transcript ?? []) appendTranscript(line);
   }
-  if (!state.isRecording && !state.recordingBusy && !togglingRecording && micStream) void run(stopMic);
+  if (!state.isRecording && !state.recordingBusy && !togglingRecording && (micStream || systemStream)) {
+    void run(async () => { await Promise.all([stopCapture('mic'), stopCapture('system')]); });
+  }
 }
 document.getElementById('localeSelect').onchange = async (event) => {
   try { await window.api.setLocale(event.target.value); }

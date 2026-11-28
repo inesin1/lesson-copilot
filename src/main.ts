@@ -6,7 +6,8 @@ import {
   app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, screen,
   type IpcMainEvent, type IpcMainInvokeEvent,
 } from 'electron'
-import { AudioTee } from 'audiotee'
+import { AudioTee, type AudioTeeEvents } from 'audiotee'
+import { LinuxAudio } from './linux-audio.js'
 import { VadSegmenter } from './wav.js'
 import { StudentStore } from './storage.js'
 import { findCurrentOrUpcomingLesson } from './calendar.js'
@@ -16,6 +17,7 @@ import type { CalendarSyncResult, Locale, LocalizedMessage, TutorAction, Utteran
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const APP_NAME = 'Lesson Copilot'
+const platform = process.platform
 const RENDERER = path.join(PROJECT_ROOT, 'src', 'renderer.html')
 dotenv.config({ path: path.join(PROJECT_ROOT, '.env') })
 
@@ -24,7 +26,15 @@ if (!app.requestSingleInstanceLock()) app.exit(0)
 
 let store: StudentStore
 let win: BrowserWindow | null = null
-let audioTee: AudioTee | null = null
+interface NativeAudio {
+  on<Event extends keyof AudioTeeEvents>(event: Event, listener: AudioTeeEvents[Event]): unknown
+  once<Event extends keyof AudioTeeEvents>(event: Event, listener: AudioTeeEvents[Event]): unknown
+  isActive(): boolean
+  start(): Promise<void>
+  stop(): Promise<void>
+}
+
+let nativeAudio: NativeAudio | null = null
 let calendarTimer: NodeJS.Timeout | undefined
 let calendarRequest: Promise<CalendarSyncResult> | null = null
 let lastCalendarSync: CalendarSyncResult = { configured: false, lesson: null }
@@ -88,6 +98,7 @@ function emit(channel: string, payload?: unknown): void {
 function getState() {
   return {
     locale,
+    platform,
     students: store.getAll(),
     activeStudentId,
     classroomNotes: lesson.notes,
@@ -168,9 +179,26 @@ function recordingStatus(): string {
   return micAvailable ? 'recordingMic' : 'recordingSystem'
 }
 
-async function startSystemAudio(): Promise<void> {
-  const tap = new AudioTee({ sampleRate: 16000, chunkDurationMs: 250 })
-  audioTee = tap
+function flushSystemAudio(): void {
+  const pcmLength = systemPcm.length - systemPcm.length % 2
+  if (pcmLength) studentVad.push(systemPcm.subarray(0, pcmLength))
+  systemPcm = Buffer.alloc(0)
+  studentVad.flush()
+}
+
+function loseSystemAudio(): void {
+  if (recording !== 'active' || !systemAvailable) return
+  systemAvailable = false
+  flushSystemAudio()
+  if (micAvailable) status('systemAudioLost')
+  else void stopRecording('recordingInterrupted')
+}
+
+async function startNativeAudio(): Promise<void> {
+  const tap: NativeAudio = platform === 'darwin'
+    ? new AudioTee({ sampleRate: 16000, chunkDurationMs: 250 })
+    : new LinuxAudio()
+  nativeAudio = tap
   systemPcm = Buffer.alloc(0)
   function receive(data: Buffer) {
     // stdout may split a PCM frame across multiple reads.
@@ -185,12 +213,10 @@ async function startSystemAudio(): Promise<void> {
     const fail = (error: Error) => {
       clearTimeout(timeout)
       reject(error)
-      if (audioTee !== tap || recording !== 'active' || !systemAvailable) return
-      systemAvailable = false
-      studentVad.flush()
-      void tap.stop()
-      if (micAvailable) status('systemAudioLost')
-      else void stopRecording('recordingInterrupted')
+      if (nativeAudio === tap && recording === 'active' && systemAvailable) {
+        loseSystemAudio()
+        if (nativeAudio === tap) void tap.stop().catch(reportError)
+      }
     }
     tap.on('error', fail)
     tap.on('stop', () => fail(new Error('System audio capture stopped')))
@@ -199,16 +225,16 @@ async function startSystemAudio(): Promise<void> {
       resolve()
     })
     tap.on('data', ({ data }) => {
-      if (audioTee === tap && recording === 'active' && systemAvailable) receive(data)
+      if (nativeAudio === tap && recording === 'active' && systemAvailable) receive(data)
     })
     void tap.start().catch(fail)
   })
   try {
     await started
-    if (!tap.isActive()) throw new Error('AudioTee exited during startup')
+    if (!tap.isActive()) throw new Error('System audio capture exited during startup')
     systemAvailable = true
   } catch (error) {
-    audioTee = null
+    nativeAudio = null
     await tap.stop()
     throw error
   }
@@ -217,12 +243,9 @@ async function startSystemAudio(): Promise<void> {
 async function stopRecording(finalStatus = 'paused'): Promise<void> {
   if (recording !== 'active') return
   recording = 'stopping'
-  const tap = audioTee
-  audioTee = null
-  const pcmLength = systemPcm.length - systemPcm.length % 2
-  if (pcmLength) studentVad.push(systemPcm.subarray(0, pcmLength))
-  systemPcm = Buffer.alloc(0)
-  studentVad.flush()
+  const tap = nativeAudio
+  nativeAudio = null
+  flushSystemAudio()
   teacherVad.flush()
   broadcastState()
   try {
@@ -236,7 +259,7 @@ async function stopRecording(finalStatus = 'paused'): Promise<void> {
   }
 }
 
-async function setRecording(active: boolean, mic: boolean): Promise<void> {
+async function setRecording(active: boolean, mic: boolean, system: boolean): Promise<void> {
   if (!active) {
     await stopRecording()
     return
@@ -251,13 +274,17 @@ async function setRecording(active: boolean, mic: boolean): Promise<void> {
   broadcastState()
   const startingWindow = win
   const startingRenderer = rendererVersion
-  try {
-    await startSystemAudio()
-  } catch { /* Keep the available microphone channel. */ }
+  if (platform === 'win32') {
+    systemAvailable = system
+  } else if (platform === 'darwin' || platform === 'linux') {
+    try {
+      await startNativeAudio()
+    } catch { /* Keep the available microphone channel. */ }
+  }
   const rendererClosed = win !== startingWindow || !win || startingRenderer !== rendererVersion
   if (rendererClosed || quitting || (!micAvailable && !systemAvailable)) {
-    const tap = audioTee
-    audioTee = null
+    const tap = nativeAudio
+    nativeAudio = null
     await tap?.stop()
     recording = 'idle'
     micAvailable = false
@@ -268,7 +295,7 @@ async function setRecording(active: boolean, mic: boolean): Promise<void> {
   lesson.started = true
   recording = 'active'
   broadcastState()
-  status(systemAvailable ? recordingStatus() : 'micOnlyPermission')
+  status(systemAvailable ? recordingStatus() : 'systemAudioUnavailable')
 }
 
 async function syncCalendarNow(explicit = false): Promise<CalendarSyncResult> {
@@ -326,6 +353,8 @@ async function captureScreen(window: BrowserWindow): Promise<string> {
       throw new AppMessageError('screenshotFailed')
     }
     return source.thumbnail.toDataURL()
+  } catch {
+    throw new AppMessageError('screenshotFailed')
   } finally {
     if (visible && !window.isDestroyed()) window.showInactive()
   }
@@ -433,7 +462,8 @@ function createOverlay(): void {
     minHeight: 500,
     x: x + Math.max(0, width - 490),
     y: y + Math.min(20, Math.max(0, height - 730)),
-    transparent: true,
+    transparent: platform === 'darwin',
+    backgroundColor: platform === 'darwin' ? '#00000000' : '#181a1d',
     frame: false,
     alwaysOnTop: true,
     hasShadow: false,
@@ -449,15 +479,35 @@ function createOverlay(): void {
   win = window
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
-  window.webContents.session.setPermissionCheckHandler((contents, permission, _origin, details) =>
-    contents === window.webContents && permission === 'media' &&
-    details.mediaType === 'audio' && details.isMainFrame)
-  window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) =>
-    callback(contents === window.webContents && permission === 'media' && details.isMainFrame &&
-      'mediaTypes' in details && !!details.mediaTypes?.length && details.mediaTypes.every((type) => type === 'audio')))
-  window.setContentProtection(true)
-  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-  window.setAlwaysOnTop(true, 'floating')
+  const session = window.webContents.session
+  session.setPermissionCheckHandler((contents, permission, _origin, details) =>
+    contents === window.webContents && details.isMainFrame &&
+    ((permission === 'media' && details.mediaType === 'audio') ||
+      (permission === 'display-capture' && platform === 'win32')))
+  session.setPermissionRequestHandler((contents, permission, callback, details) =>
+    callback(contents === window.webContents && details.isMainFrame &&
+      ((permission === 'media' && 'mediaTypes' in details && !!details.mediaTypes?.length &&
+        details.mediaTypes.every((type) => type === 'audio')) ||
+        (permission === 'display-capture' && platform === 'win32'))))
+  if (platform === 'win32') {
+    session.setDisplayMediaRequestHandler((request, callback) => {
+      if (window.isDestroyed() || request.frame !== window.webContents.mainFrame ||
+          !request.userGesture || !request.audioRequested || !request.videoRequested || recording !== 'idle') {
+        callback(null)
+        return
+      }
+      const displayId = String(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)
+      void desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then((sources) => {
+        const source = sources.find((candidate) => candidate.display_id === displayId) ?? sources[0]
+        callback(source && !window.isDestroyed() ? { video: source, audio: 'loopback' } : null)
+      }, () => callback(null))
+    })
+  }
+  if (platform === 'darwin' || platform === 'win32') window.setContentProtection(true)
+  if (platform === 'darwin') {
+    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    window.setAlwaysOnTop(true, 'floating')
+  }
   const stopOnRendererChange = () => {
     rendererVersion++
     void stopRecording()
@@ -476,19 +526,29 @@ function createOverlay(): void {
   })
 }
 
+function hideOverlay(): void {
+  if (platform === 'darwin') win?.hide()
+  else win?.minimize()
+}
+
+function showOverlay(): void {
+  if (win?.isMinimized()) win.restore()
+  else win?.showInactive()
+}
+
 function registerShortcuts(): void {
   const shortcuts: Record<string, () => void> = {
     'CommandOrControl+Shift+H': () => {
-      if (win?.isVisible()) win.hide()
-      else win?.showInactive()
+      if (win?.isVisible() && !win.isMinimized()) hideOverlay()
+      else showOverlay()
     },
     'CommandOrControl+Shift+B': () => void grabClipboardIntoContext().catch((error) => reportError(error)),
   }
   for (const [key, action] of Object.entries(shortcutActions)) {
     shortcuts[key] = () => {
-      if (action !== 'screen' && win && !win.isVisible()) win.showInactive()
+      if (action !== 'screen' && win && (!win.isVisible() || win.isMinimized())) showOverlay()
       void runTutorAction(action).finally(() => {
-        if (action === 'screen' && win && !win.isVisible()) win.showInactive()
+        if (action === 'screen' && win && (!win.isVisible() || win.isMinimized())) showOverlay()
       })
     }
   }
@@ -566,9 +626,14 @@ handle('copy-text', async (text: string) => {
   await clipboard.writeText(text)
   status('copied')
 })
-handle('set-recording', (active: boolean, mic: boolean) => {
-  if (typeof active !== 'boolean' || typeof mic !== 'boolean') throw new AppMessageError('invalidRequest')
-  return setRecording(active, mic)
+handle('set-recording', (active: boolean, mic: boolean, system: boolean) => {
+  if (typeof active !== 'boolean' || typeof mic !== 'boolean' || typeof system !== 'boolean') {
+    throw new AppMessageError('invalidRequest')
+  }
+  return setRecording(active, mic, system)
+})
+handle('system-ended', () => {
+  if (platform === 'win32') loseSystemAudio()
 })
 handle('mic-ended', () => {
   micAvailable = false
@@ -585,13 +650,16 @@ handle('trigger-action', (action: TutorAction, question?: string) => {
   return runTutorAction(action, question)
 })
 
-ipcMain.on('mic-pcm', (event, pcm: unknown) => {
-  if (!fromOverlay(event) || recording !== 'active' || !micAvailable) return
+function receivePcm(event: IpcMainEvent, pcm: unknown, enabled: boolean, segmenter: VadSegmenter): void {
+  if (!fromOverlay(event) || recording !== 'active' || !enabled) return
   if (pcm instanceof Uint8Array && pcm.byteLength <= 8192 && pcm.byteLength % 2 === 0) {
-    teacherVad.push(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength))
+    segmenter.push(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength))
   }
-})
-ipcMain.on('hide-window', (event) => { if (fromOverlay(event)) win?.hide() })
+}
+ipcMain.on('mic-pcm', (event, pcm: unknown) => receivePcm(event, pcm, micAvailable, teacherVad))
+ipcMain.on('system-pcm', (event, pcm: unknown) =>
+  receivePcm(event, pcm, platform === 'win32' && systemAvailable, studentVad))
+ipcMain.on('hide-window', (event) => { if (fromOverlay(event)) hideOverlay() })
 ipcMain.on('quit-app', (event) => { if (fromOverlay(event)) app.quit() })
 
 app.whenReady().then(() => {
@@ -610,17 +678,17 @@ app.whenReady().then(() => {
   }
 })
 
-app.on('activate', () => win?.show())
-app.on('second-instance', () => win?.show())
+app.on('activate', showOverlay)
+app.on('second-instance', showOverlay)
 app.on('window-all-closed', () => app.quit())
 app.on('before-quit', (event) => {
   if (!quitting) {
     quitting = true
     clearInterval(calendarTimer)
     lesson.controller.abort()
-    if (audioTee) {
+    if (nativeAudio) {
       event.preventDefault()
-      void audioTee.stop().finally(() => app.quit())
+      void nativeAudio.stop().finally(() => app.quit())
     }
   }
 })

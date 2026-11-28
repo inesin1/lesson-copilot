@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { app, BrowserWindow, clipboard } from 'electron'
+import { AudioTee } from 'audiotee'
+import { LinuxAudio } from './dist/linux-audio.js'
+
+const platform = process.platform
+const fail = (error) => {
+  console.error(error)
+  app.exit(1)
+}
+process.on('uncaughtException', fail)
+process.on('unhandledRejection', fail)
+setTimeout(() => fail(new Error('Electron smoke timed out')), 35000).unref()
+
+app.setPath('userData', fileURLToPath(new URL('./profile', import.meta.url)))
+app.commandLine.appendSwitch('use-fake-device-for-media-stream')
+process.env.OPENROUTER_API_KEY = 'offline-smoke-test'
+delete process.env.CALENDAR_ICAL_URL
+delete process.env.GOOGLE_CALENDAR_ICAL_URL
+
+let copied
+clipboard.writeText = async (text) => { copied = text }
+let nativeAudio
+let systemUnavailable = false
+const Capture = platform === 'darwin' ? AudioTee : LinuxAudio
+Capture.prototype.start = async function () {
+  nativeAudio = this
+  if (systemUnavailable) throw new Error('Test audio unavailable')
+  this.emit('start')
+}
+Capture.prototype.stop = async () => {}
+Capture.prototype.isActive = () => true
+
+globalThis.fetch = async (url, { body }) => {
+  const request = JSON.parse(body)
+  if (url.endsWith('/responses')) {
+    const wav = Buffer.from(request.input[0].content[1].input_audio.data, 'base64')
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
+    assert.equal(wav.readUInt32LE(24), 16000)
+    return Response.json({
+      status: 'completed',
+      output: [{ type: 'message', content: [{ type: 'output_text', text: 'Practice a short example.' }] }],
+    })
+  }
+  return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+    chatMessage: 'Practice a short example.',
+    internalSummary: 'Practiced an example.',
+    topErrors: [],
+  }) } }] })
+}
+
+await import('./dist/main.js')
+void app.whenReady().then(async () => {
+  const window = BrowserWindow.getAllWindows()[0]
+  if (window.webContents.isLoading()) {
+    await new Promise((resolve) => window.webContents.once('did-finish-load', resolve))
+  }
+  const evaluate = (source) => window.webContents.executeJavaScript(source, true)
+  async function until(condition) {
+    for (let attempt = 0; attempt < 140; attempt++) {
+      if (await evaluate(condition)) return
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    const status = await evaluate("document.querySelector('#statusText')?.textContent")
+    throw new Error(`Timed out waiting for ${condition}. Status: ${status}`)
+  }
+
+  await until("document.querySelector('#studentSelect').options.length > 0")
+  assert.equal((await evaluate('window.api.getState()')).platform, platform)
+  assert.match(await evaluate('document.querySelector(".tool-button kbd").textContent'),
+    platform === 'darwin' ? /⌘⇧/ : /Ctrl.*Shift/)
+
+  await evaluate(`(async () => {
+    await window.api.saveStudent({ name: 'Jamie', subject: 'Programming', currentTopic: 'Loops' });
+    const audio = await navigator.mediaDevices.getUserMedia({ audio: true });
+    for (const track of audio.getTracks()) track.stop();
+
+    async function tone() {
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const destination = context.createMediaStreamDestination();
+      oscillator.connect(destination);
+      oscillator.start();
+      await context.resume();
+      destination.stream.getTracks()[0].addEventListener('ended', () => context.close(), { once: true });
+      return destination.stream;
+    }
+
+    navigator.mediaDevices.getUserMedia = tone;
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      if (window.testSystemUnavailable) throw new Error('Test loopback unavailable');
+      const audio = await tone();
+      const canvas = document.createElement('canvas');
+      canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
+      window.testVideoTrack = canvas.captureStream(1).getVideoTracks()[0];
+      audio.addTrack(window.testVideoTrack);
+      return audio;
+    };
+    document.querySelector('#recBtn').click();
+    return true;
+  })()`)
+  await until("document.querySelector('#statusText').textContent.includes('microphone and system audio')")
+  if (platform === 'win32') {
+    assert.equal(await evaluate('window.testVideoTrack.readyState'), 'ended')
+  } else {
+    const sound = Buffer.alloc(8000)
+    for (let offset = 0; offset < sound.length; offset += 2) sound.writeInt16LE(1200, offset)
+    nativeAudio.emit('data', { data: sound.subarray(0, 3287) })
+    nativeAudio.emit('data', { data: sound.subarray(3287) })
+  }
+  await new Promise((resolve) => setTimeout(resolve, 900))
+  await evaluate("document.querySelector('#recBtn').click(); true")
+  await until("(async () => { const state = await window.api.getState(); return !state.recordingBusy && state.transcript.length === 2 })()")
+  const { transcript } = await evaluate('window.api.getState()')
+  assert.deepEqual(transcript.map(({ speaker }) => speaker).sort(), ['student', 'teacher'])
+
+  systemUnavailable = true
+  await evaluate("window.testSystemUnavailable = true; document.querySelector('#recBtn').click(); true")
+  await until("document.querySelector('#statusText').textContent.includes('microphone only')")
+  await evaluate("document.querySelector('#recBtn').click(); true")
+  await until("(async () => { const state = await window.api.getState(); return !state.recordingBusy && !state.isRecording })()")
+  await evaluate("window.api.triggerAction('summary_hw')")
+  assert.equal(copied, 'Practice a short example.')
+  console.log(`Electron smoke passed on ${platform}: microphone, student channel, fallback, and recap.`)
+  app.quit()
+}).catch(fail)
