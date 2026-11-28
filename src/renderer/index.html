@@ -37,6 +37,7 @@
     </label>
     <label class="menu-setting"><span data-copy="solidBackground">Solid background</span><input id="solidBackground" type="checkbox"></label>
     <button id="settingsBtn" class="text-button" data-copy="openRouterSettings">OpenRouter settings</button>
+    <button id="checkForUpdateBtn" class="text-button" data-copy="checkForUpdates" hidden>Check for updates</button>
     <div class="menu-rule"></div>
     <button id="newLessonBtn" class="text-button" data-copy="newLesson">New lesson</button>
     <button id="hideBtn" class="text-button" data-copy="hide">Hide window</button>
@@ -84,6 +85,10 @@
   <footer class="status">
     <span id="liveDot" class="dot" aria-hidden="true"></span>
     <span id="statusText" role="status" aria-live="polite">Ready</span>
+    <div id="updateNotice" class="update-notice" role="status" hidden>
+      <span id="updateText"></span>
+      <button id="updateActionBtn" class="text-button"></button>
+    </div>
   </footer>
 
   <dialog id="studentModal" class="profile-dialog" aria-labelledby="modalTitle">

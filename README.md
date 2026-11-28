@@ -35,6 +35,12 @@ npm start
 
 Source installs also accept `OPENROUTER_API_KEY` in a local `.env` copied from `.env.example`.
 
+### Update an installed copy
+
+Installed copies with the update checker look for a new release at launch and periodically while running. You can also use **Check for updates** in the overlay menu. When a compatible release is available, choose **Download** to fetch the installer. The app verifies its SHA-256 checksum before offering to open it. On Linux, **Show package** reveals the downloaded `.deb` so you can install it through your package manager.
+
+The checker follows your release channel. Beta builds can see newer beta and stable releases. Stable builds only see stable releases. If your older build has no update command, download its replacement from [GitHub Releases](https://github.com/inesin1/lesson-copilot/releases).
+
 ### Audio setup
 
 | Platform | System audio |

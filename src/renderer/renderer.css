@@ -143,6 +143,8 @@ input::placeholder { color: var(--muted); opacity: .8; }
 .teacher-line .line-speaker { color: var(--text); }
 .line-time { margin-right: 6px; font: 10px var(--mono); }
 .status { color: var(--muted); min-height: 24px; padding: 4px 16px; font-size: 10px; }
+.update-notice { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; color: var(--accent); white-space: nowrap; }
+.update-notice .text-button { color: var(--accent); padding-inline: 3px; }
 .dot { flex: 0 0 5px; height: 5px; border-radius: 50%; background: var(--muted); }
 .dot.live { background: var(--accent); }
 #statusText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

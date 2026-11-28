@@ -11,6 +11,7 @@ import { LinuxAudio } from './audio/linux-audio.js'
 import { VadSegmenter } from './audio/wav.js'
 import { StudentStore } from './storage.js'
 import { loadApiKey, saveApiKey } from './api-key.js'
+import { checkForUpdate, downloadInstaller, verifyInstaller, type UpdateOffer } from './updates.js'
 import { findCurrentOrUpcomingLesson } from './calendar.js'
 import { askTutor, generateSummaryAndHomework, getApiKey, requireApiKey, transcribeAudio } from './copilot/openrouter.js'
 import { AppMessageError, isLocale, t } from '../shared/i18n.cjs'
@@ -47,6 +48,11 @@ let manualSelection = false
 let tutorBusy = false
 let quitting = false
 let rendererVersion = 0
+let update: UpdateOffer | undefined
+let downloadedInstaller: string | undefined
+let updateCheck: Promise<void> | undefined
+let updateDownload: Promise<string> | undefined
+let updateTimer: NodeJS.Timeout | undefined
 let locale: Locale = 'en'
 const calendarUrl = process.env.CALENDAR_ICAL_URL?.trim() || process.env.GOOGLE_CALENDAR_ICAL_URL?.trim()
 
@@ -100,6 +106,8 @@ function getState() {
     locale,
     platform,
     keyConfigured: Boolean(getApiKey()),
+    updatesEnabled: app.isPackaged,
+    update: update ? { version: update.version, downloaded: Boolean(downloadedInstaller) } : null,
     students: store.getAll(),
     activeStudentId,
     classroomNotes: lesson.notes,
@@ -116,6 +124,17 @@ function getState() {
 
 function broadcastState(): void {
   emit('state-sync', getState())
+}
+
+async function refreshUpdates(): Promise<void> {
+  if (!app.isPackaged || updateDownload) return
+  updateCheck ??= (async () => {
+    const latest = await checkForUpdate(app.getVersion())
+    if (latest?.name !== update?.name || latest?.sha256 !== update?.sha256) downloadedInstaller = undefined
+    update = latest
+    broadcastState()
+  })().finally(() => { updateCheck = undefined })
+  await updateCheck
 }
 
 function resetLesson(): void {
@@ -569,6 +588,39 @@ function handle<Args extends unknown[], Result>(channel: string, handler: (...ar
 }
 
 handle('get-state', getState)
+handle('check-for-update', async () => {
+  if (!app.isPackaged) return
+  await refreshUpdates()
+  if (!update) status('updateCurrent')
+})
+handle('download-update', async () => {
+  const offer = update
+  if (!app.isPackaged || !offer) return
+  updateDownload ??= downloadInstaller(path.join(app.getPath('userData'), 'updates'), offer)
+    .finally(() => { updateDownload = undefined })
+  const installer = await updateDownload
+  if (update?.name === offer.name && update.sha256 === offer.sha256) {
+    downloadedInstaller = installer
+    broadcastState()
+  }
+})
+handle('open-update', async () => {
+  ensureCanSwitch()
+  if (!app.isPackaged || !update || !downloadedInstaller) return
+  const installer = downloadedInstaller
+  const offer = update
+  if (!await verifyInstaller(installer, offer)) {
+    if (downloadedInstaller === installer) downloadedInstaller = undefined
+    broadcastState()
+    throw new AppMessageError('updateVerificationFailed')
+  }
+  ensureCanSwitch()
+  if (platform === 'linux') {
+    shell.showItemInFolder(installer)
+  } else if (await shell.openPath(installer)) {
+    throw new AppMessageError('updateOpenFailed')
+  }
+})
 handle('save-api-key', (key: unknown) => {
   ensureCanSwitch()
   saveApiKey(app.getPath('userData'), key)
@@ -681,6 +733,10 @@ app.whenReady().then(() => {
     createOverlay()
     win?.webContents.once('did-finish-load', registerShortcuts)
     void syncCalendarNow()
+    if (app.isPackaged) {
+      void refreshUpdates().catch(() => {})
+      updateTimer = setInterval(() => void refreshUpdates().catch(() => {}), 6 * 60 * 60 * 1000)
+    }
     calendarTimer = setInterval(() => void syncCalendarNow(), 5 * 60 * 1000)
   } catch (error) {
     dialog.showErrorBox(APP_NAME, t(locale, messageOf(error)))
@@ -695,6 +751,7 @@ app.on('before-quit', (event) => {
   if (!quitting) {
     quitting = true
     clearInterval(calendarTimer)
+    clearInterval(updateTimer)
     lesson.controller.abort()
     if (nativeAudio) {
       event.preventDefault()

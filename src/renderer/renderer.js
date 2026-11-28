@@ -11,6 +11,8 @@ const state = {
   pendingCalendarName: null,
   locale: 'en',
   keyConfigured: false,
+  update: null,
+  updatesEnabled: false,
 };
 const copy = (key, params) => window.lessonCopilotLocale.t(state.locale, key, params);
 let visibleStatus = { key: 'ready' };
@@ -35,6 +37,11 @@ const copyAnswerBtn = document.getElementById('copyAnswerBtn');
 const transcriptEl = document.getElementById('transcript');
 const statusText = document.getElementById('statusText');
 const customAskInput = document.getElementById('customAskInput');
+const checkForUpdateBtn = document.getElementById('checkForUpdateBtn');
+const updateNotice = document.getElementById('updateNotice');
+const updateText = document.getElementById('updateText');
+const updateActionBtn = document.getElementById('updateActionBtn');
+let updateBusy = null;
 
 // Modal elements
 const studentModal = document.getElementById('studentModal');
@@ -204,6 +211,19 @@ function renderAnswer(answer) {
 
 function renderState() {
   window.lessonCopilotLocale.apply(state.locale);
+  checkForUpdateBtn.hidden = !state.updatesEnabled;
+  checkForUpdateBtn.disabled = Boolean(updateBusy);
+  checkForUpdateBtn.textContent = copy(updateBusy === 'checking' ? 'checkingForUpdates' : 'checkForUpdates');
+  updateNotice.hidden = !state.updatesEnabled || !state.update;
+  if (state.update) {
+    updateText.textContent = updateBusy === 'downloading' && !state.update.downloaded
+      ? copy('downloadingUpdate', { version: state.update.version })
+      : copy(state.update.downloaded ? 'updateReady' : 'updateAvailable', { version: state.update.version });
+    updateActionBtn.textContent = copy(state.update.downloaded
+      ? (state.platform === 'linux' ? 'showUpdatePackage' : 'openUpdateInstaller')
+      : 'downloadUpdate');
+    updateActionBtn.disabled = Boolean(updateBusy);
+  }
   const shortcutPrefix = state.platform === 'darwin' ? '⌘⇧' : 'Ctrl+Shift+';
   for (const key of ['1', '2', '3', '4', 'S', '5']) {
     const shortcut = document.querySelector(`[data-shortcut="${key}"]`);
@@ -276,6 +296,22 @@ function renderState() {
     ctxInfo.replaceChildren();
   }
 }
+
+checkForUpdateBtn.onclick = () => run(async () => {
+  updateBusy = 'checking';
+  renderState();
+  try { await window.api.checkForUpdate(); }
+  finally { updateBusy = null; renderState(); }
+});
+updateActionBtn.onclick = () => run(async () => {
+  if (!state.update) return;
+  updateBusy = state.update.downloaded ? 'opening' : 'downloading';
+  renderState();
+  try {
+    if (state.update.downloaded) await window.api.openUpdate();
+    else await window.api.downloadUpdate();
+  } finally { updateBusy = null; renderState(); }
+});
 
 function renderCalendar(cal) {
   state.pendingCalendarName = null;
