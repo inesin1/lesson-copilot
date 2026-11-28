@@ -1,6 +1,6 @@
 # Lesson Copilot
 
-[![CI](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml) [Download beta](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.2) · [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md)
+[![CI](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml) [Download beta](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.3) · [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md)
 
 A desktop copilot for online teachers on macOS, Windows, and Linux. Follow a live transcript, get a question or exercise when a student gets stuck, and prepare a recap with homework after the lesson.
 
@@ -12,13 +12,13 @@ Use it for a programming lesson, language tutoring, or any other subject. A stud
 
 ## Install the beta
 
-Download the installer for your computer from [GitHub Releases](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.2). The installers include the Electron runtime.
+Download the installer for your computer from [GitHub Releases](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.3). The installers include the Electron runtime.
 
 | Platform | Installer |
 | --- | --- |
 | macOS 14.2+ | Open the `.dmg` for Apple silicon (`arm64`) or Intel (`x64`). Drag **Lesson Copilot** to **Applications**. |
 | Windows 10/11 (x64) | Run the `.exe` installer, then open **Lesson Copilot** from the Start menu. |
-| Debian or Ubuntu (x64) | Install the downloaded `.deb` with `sudo apt install ./Lesson-Copilot-2.0.0-beta.2-linux-x64.deb`, then open **Lesson Copilot** from the app menu. |
+| Debian or Ubuntu (x64) | Install the downloaded `.deb` with `sudo apt install ./Lesson-Copilot-2.0.0-beta.3-linux-x64.deb`, then open **Lesson Copilot** from the app menu. |
 
 The macOS beta is not notarized, and the Windows installer is not Authenticode-signed. macOS Gatekeeper or Windows SmartScreen may show a warning. The release includes SHA-256 checksums. On macOS, see [Apple's guidance](https://support.apple.com/en-us/102445) for opening a trusted app from outside the App Store.
 
@@ -27,7 +27,7 @@ On first launch, paste your [OpenRouter API key](https://openrouter.ai/keys) int
 To build from source, install Node.js 22 or newer and run these commands.
 
 ```sh
-git clone --branch v2.0.0-beta.2 https://github.com/inesin1/lesson-copilot.git
+git clone --branch v2.0.0-beta.3 https://github.com/inesin1/lesson-copilot.git
 cd lesson-copilot
 npm ci
 npm start

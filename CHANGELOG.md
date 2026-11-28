@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0-beta.3 (2026-11-28)
+
+- Installed copies check for updates automatically and offer a verified installer download when a new version is available.
+- The overlay menu includes a manual update check in English, Russian, and German.
+- Updated the build tooling's `minimatch` dependency to address [CVE-2026-118764](https://github.com/advisories/GHSA-g3hv-75wg-m249).
+
+To get the update checker, install this beta from [GitHub Releases](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.3).
+
 ## 2.0.0-beta.2 (2026-11-28)
 
 - Prebuilt installers for macOS (Apple silicon and Intel), Windows x64, and Debian/Ubuntu x64.
