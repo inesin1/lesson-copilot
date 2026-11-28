@@ -26,6 +26,8 @@ Copy `.env.example` to `.env` (`cp .env.example .env` on macOS and Linux, or `Co
 | Windows 10/11 | Captures the playback device through Windows audio loopback. Allow desktop apps to use the microphone in Windows privacy settings. |
 | Linux | Captures the default playback monitor with `parec`. Install `pulseaudio-utils` on Debian or Ubuntu and use PulseAudio or PipeWire with its PulseAudio-compatible server running. |
 
+If Ubuntu blocks Electron's sandbox helper when launching from source, add a per-application AppArmor profile for the absolute path to `node_modules/electron/dist/electron` in your checkout. Grant that profile `userns,` and reload it with `sudo apparmor_parser -r /etc/apparmor.d/lesson-copilot-electron`. See the [Ubuntu AppArmor example](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions).
+
 Headphones help keep the two channels separate. If one source is unavailable, the copilot can record the other source and shows which one is active.
 
 ## During a lesson

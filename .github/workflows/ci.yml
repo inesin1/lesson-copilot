@@ -32,4 +32,15 @@ jobs:
         run: npm run test:smoke
       - name: Start Electron under Xvfb and verify the lesson workflow
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run test:smoke
+        run: |
+          node -e "require('electron')"
+          profile="$(mktemp)"
+          cat > "$profile" <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile lesson-copilot-electron "$GITHUB_WORKSPACE/node_modules/electron/dist/electron" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r "$profile"
+          xvfb-run -a npm run test:smoke
