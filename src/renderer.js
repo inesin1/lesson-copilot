@@ -1,0 +1,557 @@
+const state = {
+  students: [],
+  activeStudentId: '',
+  classroomNotes: '',
+  isRecording: false,
+  recordingBusy: false,
+  tutorBusy: false,
+  summarySaved: false,
+  hasLesson: false,
+  lastRawAnswer: '',
+  pendingCalendarName: null,
+  locale: 'en',
+};
+const copy = (key, params) => window.lessonCopilotLocale.t(state.locale, key, params);
+let visibleStatus = { key: 'ready' };
+let visibleMeta = null;
+const message = (value) => value && typeof value === 'object' && value.key
+  ? (Object.hasOwn(window.lessonCopilotLocale.dictionaries[state.locale], value.key)
+    ? copy(value.key, value.params)
+    : window.i18n.t(state.locale, value))
+  : String(value ?? '');
+
+const liveDot = document.getElementById('liveDot');
+const recBtn = document.getElementById('recBtn');
+const studentSelect = document.getElementById('studentSelect');
+const topicInput = document.getElementById('topicInput');
+const calBanner = document.getElementById('calBanner');
+const calText = document.getElementById('calText');
+const calCreateBtn = document.getElementById('calCreateBtn');
+const ctxInfo = document.getElementById('ctxInfo');
+const answerEl = document.getElementById('answer');
+const answerMeta = document.getElementById('answerMeta');
+const copyAnswerBtn = document.getElementById('copyAnswerBtn');
+const transcriptEl = document.getElementById('transcript');
+const statusText = document.getElementById('statusText');
+const customAskInput = document.getElementById('customAskInput');
+
+// Modal elements
+const studentModal = document.getElementById('studentModal');
+const modalTitle = document.getElementById('modalTitle');
+const mId = document.getElementById('mId');
+const mName = document.getElementById('mName');
+const mAliases = document.getElementById('mAliases');
+const mLevel = document.getElementById('mLevel');
+const mSubject = document.getElementById('mSubject');
+const mResponseLanguage = document.getElementById('mResponseLanguage');
+const mInterests = document.getElementById('mInterests');
+const mGoals = document.getElementById('mGoals');
+const mNotes = document.getElementById('mNotes');
+const historyWrap = document.getElementById('historyWrap');
+const mHistory = document.getElementById('mHistory');
+const deleteStudentBtn = document.getElementById('deleteStudentBtn');
+
+let audioCtx = null;
+let micStream = null;
+let togglingRecording = false;
+let topicStudentId = '';
+let topicTimer;
+const newLessonBtn = document.getElementById('newLessonBtn');
+const addStudentBtn = document.getElementById('addStudentBtn');
+const editStudentBtn = document.getElementById('editStudentBtn');
+const modalError = document.getElementById('modalError');
+const saveStudentBtn = document.getElementById('saveStudentBtn');
+
+function showStatus(text) {
+  visibleStatus = text;
+  statusText.textContent = message(text);
+  statusText.title = statusText.textContent;
+}
+
+function errorMessage(error) {
+  return window.i18n.decodeError(state.locale, error);
+}
+
+async function run(work) {
+  try {
+    return await work();
+  } catch (error) {
+    showStatus(errorMessage(error));
+  }
+}
+
+function contextLocked() {
+  return state.isRecording || state.recordingBusy || togglingRecording || state.tutorBusy;
+}
+
+async function confirmReset(message) {
+  return !state.hasLesson || state.summarySaved || await window.api.confirm(copy(message));
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function renderLightMarkdown(text) {
+  let html = '';
+  let inList = false;
+  let inCode = false;
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    if (/^\s*`{3}(?:[\w+-]+)?\s*$/.test(rawLine)) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += inCode ? '</code></pre>' : '<pre><code>';
+      inCode = !inCode;
+      continue;
+    }
+    const escaped = escapeHtml(rawLine);
+    if (inCode) {
+      html += escaped + '\n';
+      continue;
+    }
+    const line = escaped.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
+    if (bullet) {
+      if (!inList) { html += '<ul>'; inList = true; }
+      html += `<li>${bullet[1]}</li>`;
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      if (line.trim()) html += `<p>${line}</p>`;
+    }
+  }
+  if (inList) html += '</ul>';
+  if (inCode) html += '</code></pre>';
+  return html;
+}
+
+function getActiveStudent() {
+  return state.students.find((s) => s.id === state.activeStudentId);
+}
+
+function renderState() {
+  window.lessonCopilotLocale.apply(state.locale);
+  studentSelect.replaceChildren();
+  if (!state.students.length) studentSelect.add(new Option(copy('noLearners'), ''));
+  for (const s of state.students) {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = `${s.name}${s.subject ? ` · ${s.subject}` : ''}${s.level ? ` · ${s.level}` : ''}`;
+    if (s.id === state.activeStudentId) opt.selected = true;
+    studentSelect.appendChild(opt);
+  }
+
+  const active = getActiveStudent();
+  if (!state.lastRawAnswer) {
+    answerEl.textContent = active ? copy('emptyAnswer') : '';
+    answerEl.classList.add('empty-answer');
+  }
+  if (topicStudentId !== state.activeStudentId || document.activeElement !== topicInput) {
+    topicStudentId = state.activeStudentId;
+    topicInput.value = active?.currentTopic || '';
+  }
+  topicInput.disabled = !active;
+  studentSelect.disabled = !active || contextLocked();
+  addStudentBtn.disabled = contextLocked();
+  editStudentBtn.disabled = !active;
+  calCreateBtn.disabled = contextLocked();
+  deleteStudentBtn.disabled = contextLocked();
+  newLessonBtn.disabled = contextLocked() || !state.hasLesson;
+  recBtn.disabled = !active || state.recordingBusy || togglingRecording ||
+    (!state.isRecording && (state.summarySaved || state.tutorBusy));
+  recBtn.classList.toggle('active', state.isRecording);
+  recBtn.textContent = state.isRecording ? `■ ${copy('pause')}` : state.recordingBusy
+    ? copy('waiting') : state.lessonStarted && !state.summarySaved ? `▶ ${copy('resume')}` : `● ${copy('record')}`;
+  liveDot.classList.toggle('live', state.isRecording);
+  const actionDisabled = !active || state.tutorBusy || state.recordingBusy || togglingRecording;
+  for (const button of document.querySelectorAll('[data-act]')) {
+    button.disabled = actionDisabled || (button.dataset.act === 'summary_hw' && (state.isRecording || state.summarySaved));
+  }
+  customAskInput.disabled = actionDisabled;
+  document.getElementById('customAskBtn').disabled = actionDisabled;
+  document.getElementById('grabClipBtn').disabled = !active;
+
+  if (state.classroomNotes) {
+    ctxInfo.replaceChildren();
+    const chip = document.createElement('span');
+    chip.className = 'ctx-chip';
+    const preview = document.createElement('span');
+    preview.className = 'context-preview';
+    preview.textContent = state.classroomNotes;
+    chip.append(preview);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.title = copy('clearContext');
+    remove.setAttribute('aria-label', copy('clearContext'));
+    remove.onclick = () => run(window.api.clearClipboardContext);
+    chip.append(remove);
+    ctxInfo.append(chip);
+  } else {
+    ctxInfo.replaceChildren();
+  }
+}
+
+function renderCalendar(cal) {
+  state.pendingCalendarName = null;
+  if (!cal || !cal.configured) {
+    calBanner.classList.remove('show');
+    return;
+  }
+  if (cal.error) {
+    calBanner.classList.add('show');
+    calText.textContent = message(cal.error);
+    calCreateBtn.style.display = 'none';
+    return;
+  }
+  if (!cal.lesson) {
+    calBanner.classList.remove('show');
+    return;
+  }
+
+  const start = window.lessonCopilotLocale.formatDate(state.locale, cal.lesson.startsAt, { hour: '2-digit', minute: '2-digit' });
+  const end = window.lessonCopilotLocale.formatDate(state.locale, cal.lesson.endsAt, { hour: '2-digit', minute: '2-digit' });
+  const prefix = cal.lesson.status === 'active' ? copy('calendarActive') : copy('calendarUpcoming');
+  calBanner.classList.add('show');
+  if (cal.lesson.matchedStudentName) {
+    calText.textContent = `${prefix} · ${start}–${end} · ${cal.lesson.matchedStudentName}`;
+    calCreateBtn.style.display = 'none';
+    state.pendingCalendarName = null;
+  } else {
+    calText.textContent = cal.lesson.title ? `${prefix} · ${start}–${end} · ${cal.lesson.title}` : `${prefix} · ${start}–${end}`;
+    state.pendingCalendarName = cal.lesson.extractedName || cal.lesson.title;
+    calCreateBtn.style.display = 'inline-block';
+  }
+}
+
+// === Mic capture (16kHz mono PCM via AudioWorklet) ===
+async function startMic() {
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+  });
+  const stream = micStream;
+  const track = stream.getAudioTracks()[0];
+  track.addEventListener('ended', () => {
+    if (micStream === stream) void run(window.api.micEnded);
+  });
+  audioCtx = new AudioContext({ sampleRate: 16000 });
+
+  const workletCode = `
+    class PcmProcessor extends AudioWorkletProcessor {
+      constructor() { super(); this.buf = []; }
+      process(inputs) {
+        const ch = inputs[0]?.[0];
+        if (!ch) return true;
+        for (let i = 0; i < ch.length; i++) {
+          const s = Math.max(-1, Math.min(1, ch[i]));
+          this.buf.push(s < 0 ? s * 32768 : s * 32767);
+        }
+        if (this.buf.length >= 2000) {
+          const out = new Int16Array(this.buf);
+          this.port.postMessage(out.buffer, [out.buffer]);
+          this.buf = [];
+        }
+        return true;
+      }
+    }
+    registerProcessor('pcm-processor', PcmProcessor);
+  `;
+  const blobUrl = URL.createObjectURL(
+    new Blob([workletCode], { type: 'application/javascript' }),
+  );
+  try {
+    await audioCtx.audioWorklet.addModule(blobUrl);
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+
+  const src = audioCtx.createMediaStreamSource(micStream);
+  const node = new AudioWorkletNode(audioCtx, 'pcm-processor');
+  node.port.onmessage = (event) => window.api.sendMicPcm(event.data);
+  node.onprocessorerror = () => {
+    if (micStream !== stream) return;
+    void run(async () => {
+      await stopMic();
+      await window.api.micEnded();
+    });
+  };
+  const muted = audioCtx.createGain();
+  muted.gain.value = 0;
+  src.connect(node).connect(muted).connect(audioCtx.destination);
+  await audioCtx.resume();
+}
+
+async function stopMic() {
+  const context = audioCtx;
+  micStream?.getTracks().forEach((track) => track.stop());
+  micStream = null;
+  audioCtx = null;
+  if (context && context.state !== 'closed') await context.close();
+}
+
+// === Modal ===
+function openStudentModal(student, prefillName = '') {
+  if (student) {
+    modalTitle.textContent = student.name;
+    mId.value = student.id;
+    mName.value = student.name;
+    mAliases.value = (student.calendarAliases || []).join(', ');
+    mLevel.value = student.level || '';
+    mSubject.value = student.subject || '';
+    mResponseLanguage.value = student.responseLanguage || '';
+    mInterests.value = student.interests || '';
+    mGoals.value = student.goals || '';
+    mNotes.value = student.notes || '';
+    deleteStudentBtn.style.display = 'inline-block';
+
+    if (student.history && student.history.length > 0) {
+      historyWrap.style.display = 'flex';
+      mHistory.innerHTML = student.history
+        .slice()
+        .reverse()
+        .map(
+          (h) => `
+          <div class="history-item">
+            <strong>${escapeHtml(window.lessonCopilotLocale.formatDate(state.locale, h.date))}</strong> · ${escapeHtml(h.topic || copy('newLesson'))}<br/>
+            ${escapeHtml(h.summary)}
+            ${h.homework ? `<details><summary>${copy('historyHomework')}</summary><p>${escapeHtml(h.homework)}</p></details>` : ''}
+          </div>`,
+        )
+        .join('');
+    } else {
+      historyWrap.style.display = 'none';
+    }
+  } else {
+    modalTitle.textContent = copy('newLearner');
+    mId.value = '';
+    mName.value = prefillName;
+    mAliases.value = prefillName;
+    mLevel.value = '';
+    mSubject.value = '';
+    mResponseLanguage.value = '';
+    mInterests.value = '';
+    mGoals.value = '';
+    mNotes.value = '';
+    deleteStudentBtn.style.display = 'none';
+    historyWrap.style.display = 'none';
+  }
+  modalError.textContent = '';
+  studentModal.showModal();
+  mName.focus();
+}
+
+function closeStudentModal() {
+  studentModal.close();
+}
+
+recBtn.onclick = () => run(async () => {
+  if (togglingRecording) return;
+  const active = !state.isRecording;
+  togglingRecording = true;
+  renderState();
+  try {
+    if (!active) {
+      try { await stopMic(); } finally { await window.api.setRecording(false, false); }
+      return;
+    }
+    let micError;
+    try {
+      showStatus({ key: 'recordingStarting' });
+      await startMic();
+    } catch (error) {
+      micError = errorMessage(error);
+      await stopMic();
+    }
+    try {
+      await window.api.setRecording(true, !!micStream?.getAudioTracks().some((track) => track.readyState === 'live'));
+      if (micError) showStatus({ key: 'systemOnlyMicDenied' });
+    } catch (error) {
+      await stopMic();
+      throw error;
+    }
+  } finally {
+    togglingRecording = false;
+    renderState();
+  }
+});
+
+studentSelect.onchange = () => {
+  const id = studentSelect.value;
+  studentSelect.value = state.activeStudentId;
+  void run(async () => {
+    if (await confirmReset('confirmSwitch')) {
+      await window.api.selectStudent(id);
+    }
+  });
+};
+function scheduleTopicSave(delay) {
+  const id = topicStudentId;
+  const topic = topicInput.value.trim();
+  clearTimeout(topicTimer);
+  if (!id || topic === getActiveStudent()?.currentTopic) return;
+  topicTimer = setTimeout(() => { void run(() => window.api.updateTopic(id, topic)); }, delay);
+}
+topicInput.oninput = () => scheduleTopicSave(300);
+topicInput.onchange = () => scheduleTopicSave(0);
+topicInput.onkeydown = (event) => {
+  if (event.key === 'Enter') topicInput.blur();
+};
+
+document.getElementById('calSyncBtn').onclick = () => run(async () => {
+  showStatus({ key: 'calendarChecking' });
+  const result = await window.api.syncCalendar();
+  if (!result.configured) showStatus({ key: 'calendarSetup' });
+  else if (result.error) showStatus(result.error);
+  else if (!result.lesson) showStatus({ key: 'emptyCalendar' });
+  else showStatus({ key: 'calendarReady' });
+});
+
+calCreateBtn.onclick = () => openStudentModal(null, state.pendingCalendarName || '');
+editStudentBtn.onclick = () => openStudentModal(getActiveStudent());
+addStudentBtn.onclick = () => openStudentModal(null);
+document.getElementById('closeModalBtn').onclick = closeStudentModal;
+document.getElementById('cancelModalBtn').onclick = closeStudentModal;
+
+saveStudentBtn.onclick = async () => {
+  const name = mName.value.trim();
+  if (!name) {
+    modalError.textContent = copy('errorName');
+    mName.focus();
+    return;
+  }
+  saveStudentBtn.disabled = true;
+  modalError.textContent = '';
+  try {
+    if (mId.value !== state.activeStudentId && !await confirmReset('confirmSwitch')) return;
+    await window.api.saveStudent({
+      id: mId.value || undefined,
+      name,
+      calendarAliases: mAliases.value.split(',').map((alias) => alias.trim()).filter(Boolean),
+      level: mLevel.value.trim(),
+      subject: mSubject.value.trim(),
+      responseLanguage: mResponseLanguage.value,
+      interests: mInterests.value.trim(),
+      goals: mGoals.value.trim(),
+      notes: mNotes.value.trim(),
+    });
+    closeStudentModal();
+    showStatus({ key: 'profileSaved' });
+  } catch (error) {
+    modalError.textContent = errorMessage(error);
+  } finally {
+    saveStudentBtn.disabled = false;
+  }
+};
+
+deleteStudentBtn.onclick = async () => {
+  const id = mId.value;
+  try {
+    if (id && await window.api.confirm(copy('confirmDelete', { name: mName.value.trim() }))) {
+      await window.api.deleteStudent(id);
+      closeStudentModal();
+      showStatus({ key: 'profileDeleted' });
+    }
+  } catch (error) {
+    modalError.textContent = errorMessage(error);
+  }
+};
+
+document.getElementById('grabClipBtn').onclick = () => run(window.api.grabClipboardContext);
+for (const button of document.querySelectorAll('[data-act]')) {
+  button.onclick = () => run(() => window.api.triggerAction(button.dataset.act));
+}
+function sendCustomAsk() {
+  const question = customAskInput.value.trim();
+  if (!question) return;
+  void run(() => window.api.triggerAction('custom', question));
+}
+copyAnswerBtn.onclick = () => run(() => window.api.copyText(state.lastRawAnswer));
+newLessonBtn.onclick = () => run(async () => {
+  if (await confirmReset('confirmNew')) {
+    await window.api.newLesson();
+  }
+});
+document.getElementById('hideBtn').onclick = () => window.api.hideWindow();
+document.getElementById('quitBtn').onclick = () => run(async () => {
+  if (await confirmReset('confirmQuit')) window.api.quitApp();
+});
+
+function appendTranscript(line) {
+  const row = document.createElement('div');
+  row.className = 'line';
+  const speaker = document.createElement('span');
+  speaker.className = 'line-speaker';
+  speaker.textContent = line.speaker === 'student' ? copy('studentSpeaker') : copy('teacherSpeaker');
+  const time = document.createElement('time');
+  time.className = 'line-time';
+  time.dateTime = line.time;
+  time.textContent = window.lessonCopilotLocale.formatDate(state.locale, line.time, { hour: '2-digit', minute: '2-digit' });
+  row.classList.toggle('teacher-line', line.speaker === 'teacher');
+  row.append(time, speaker, document.createTextNode(line.text));
+  transcriptEl.appendChild(row);
+  if (transcriptEl.childElementCount > 100) transcriptEl.firstElementChild.remove();
+}
+window.api.onTranscript((line) => {
+  appendTranscript(line);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+});
+
+window.api.onAnswer(({ answer, meta }) => {
+  state.lastRawAnswer = answer;
+  answerEl.classList.remove('empty-answer');
+  answerEl.innerHTML = renderLightMarkdown(answer);
+  answerEl.scrollTop = 0;
+  copyAnswerBtn.classList.add('show');
+  visibleMeta = meta || null;
+  answerMeta.textContent = message(visibleMeta);
+  answerMeta.classList.toggle('show', !!meta);
+});
+
+window.api.onStatus(showStatus);
+window.api.onLessonReset(() => {
+  transcriptEl.replaceChildren();
+  answerEl.replaceChildren();
+  state.lastRawAnswer = '';
+  copyAnswerBtn.classList.remove('show');
+  answerMeta.classList.remove('show');
+  visibleMeta = null;
+  customAskInput.value = '';
+  showStatus({ key: 'ready' });
+});
+
+function applyState(next) {
+  const previousLocale = state.locale;
+  Object.assign(state, next);
+  renderState();
+  renderCalendar(next.calendar);
+  if (previousLocale !== state.locale) {
+    if (state.lastRawAnswer) answerEl.innerHTML = renderLightMarkdown(state.lastRawAnswer);
+    answerMeta.textContent = message(visibleMeta);
+    showStatus(visibleStatus);
+    transcriptEl.replaceChildren();
+    for (const line of state.transcript ?? []) appendTranscript(line);
+  }
+  if (!state.isRecording && !state.recordingBusy && !togglingRecording && micStream) void run(stopMic);
+}
+document.getElementById('localeSelect').onchange = async (event) => {
+  try { await window.api.setLocale(event.target.value); }
+  catch (error) {
+    event.target.value = state.locale;
+    showStatus(errorMessage(error));
+  }
+};
+document.getElementById('askForm').onsubmit = (event) => {
+  event.preventDefault();
+  sendCustomAsk();
+};
+window.api.onStateSync(applyState);
+renderState();
+void run(async () => {
+  const initial = await window.api.getState();
+  applyState(initial);
+  transcriptEl.replaceChildren();
+  for (const line of initial.transcript) appendTranscript(line);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+});

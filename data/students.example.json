@@ -1,0 +1,30 @@
+[
+  {
+    "id": "example-programming",
+    "name": "Jamie",
+    "subject": "Python programming",
+    "level": "Beginner",
+    "responseLanguage": "en",
+    "nativeLang": "",
+    "calendarAliases": ["Jamie"],
+    "interests": "Games and puzzles",
+    "goals": "Write and debug small programs independently",
+    "currentTopic": "Loops and lists",
+    "notes": "Use short runnable examples.",
+    "history": []
+  },
+  {
+    "id": "example-language",
+    "name": "Morgan",
+    "subject": "Russian as a foreign language",
+    "level": "A2",
+    "responseLanguage": "de",
+    "nativeLang": "German",
+    "calendarAliases": ["Morgan"],
+    "interests": "Travel and cooking",
+    "goals": "Have everyday conversations when traveling",
+    "currentTopic": "Ordering in a café",
+    "notes": "Mark stress in new vocabulary.",
+    "history": []
+  }
+]

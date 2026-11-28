@@ -1,0 +1,27 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  getState: () => ipcRenderer.invoke('get-state'),
+  setLocale: (locale) => ipcRenderer.invoke('set-locale', locale),
+  selectStudent: (id) => ipcRenderer.invoke('select-student', id),
+  saveStudent: (student) => ipcRenderer.invoke('save-student', student),
+  deleteStudent: (id) => ipcRenderer.invoke('delete-student', id),
+  updateTopic: (id, topic) => ipcRenderer.invoke('update-topic', id, topic),
+  newLesson: () => ipcRenderer.invoke('new-lesson'),
+  syncCalendar: () => ipcRenderer.invoke('sync-calendar'),
+  setRecording: (active, mic) => ipcRenderer.invoke('set-recording', active, mic),
+  sendMicPcm: (samples) => ipcRenderer.send('mic-pcm', new Uint8Array(samples)),
+  micEnded: () => ipcRenderer.invoke('mic-ended'),
+  grabClipboardContext: () => ipcRenderer.invoke('grab-clipboard-context'),
+  clearClipboardContext: () => ipcRenderer.invoke('clear-clipboard-context'),
+  copyText: (text) => ipcRenderer.invoke('copy-text', text),
+  triggerAction: (action, question) => ipcRenderer.invoke('trigger-action', action, question),
+  hideWindow: () => { ipcRenderer.send('hide-window'); },
+  quitApp: () => { ipcRenderer.send('quit-app'); },
+  confirm: (message) => ipcRenderer.invoke('confirm', message),
+  onTranscript: (cb) => { ipcRenderer.on('transcript-line', (_, line) => cb(line)); },
+  onAnswer: (cb) => { ipcRenderer.on('tutor-answer', (_, payload) => cb(payload)); },
+  onStatus: (cb) => { ipcRenderer.on('status', (_, text) => cb(text)); },
+  onStateSync: (cb) => { ipcRenderer.on('state-sync', (_, state) => cb(state)); },
+  onLessonReset: (cb) => { ipcRenderer.on('lesson-reset', () => cb()); },
+});
