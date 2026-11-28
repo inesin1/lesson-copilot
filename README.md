@@ -1,17 +1,21 @@
 # Lesson Copilot
 
+[![CI](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/inesin1/lesson-copilot/actions/workflows/ci.yml) [Beta release](https://github.com/inesin1/lesson-copilot/releases/tag/v2.0.0-beta.1) · [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md)
+
 A desktop copilot for online teachers on macOS, Windows, and Linux. Follow a live transcript, get a question or exercise when a student gets stuck, and prepare a recap with homework after the lesson.
 
 Use it for a programming lesson, language tutoring, or any other subject. A student profile holds the subject, level, goals, and lesson history. The interface and teacher-facing answers are available in English, Russian, and German. Set a separate language for each student's recap if needed. The transcript preserves the languages spoken during the call.
 
-<img src="docs/lesson-copilot.png" width="470" alt="Lesson Copilot during a Python lesson, showing an exercise prompt and a transcript with learner and teacher labels.">
+<img src="docs/lesson-copilot.png" width="440" alt="Lesson Copilot during a Python lesson, showing a Python snippet, a copy-code action, and the latest two transcript lines.">
+
+[Russian lesson on a light background](docs/language-lesson-light.png)
 
 ## Quick start
 
 You need Node.js 22 or newer and an [OpenRouter API key](https://openrouter.ai/keys).
 
 ```sh
-git clone https://github.com/inesin1/lesson-copilot.git
+git clone --branch v2.0.0-beta.1 https://github.com/inesin1/lesson-copilot.git
 cd lesson-copilot
 npm ci
 ```
@@ -33,7 +37,7 @@ Headphones help keep the two channels separate. If one source is unavailable, th
 ## During a lesson
 
 1. Select a student and start recording. The transcript marks microphone audio as **Teacher** and system audio as **Student**.
-2. Use the copilot controls to get discussion prompts, an exercise, feedback on student responses, or an explanation. You can also ask a question or attach copied material as lesson notes.
+2. Ask a question, start an exercise, or request an explanation from the panel. Find discussion prompts, feedback, and screen help in the menu. Open **Notes** to attach copied material, or expand **Transcript** to see earlier lines. Turn on **Solid background** in the menu if the material behind the overlay makes it harder to read.
 3. Pause the recording to keep the current lesson open. When you ask for a recap, the copilot waits for the last audio, saves the recap and homework to the student's history, and copies the student-facing message for you to review and share.
 4. Choose **New lesson** or switch students when you're ready to clear the current transcript and notes.
 
@@ -67,3 +71,5 @@ You can override the default models with `STT_MODEL` and `TUTOR_MODEL`. The tran
 ## Development
 
 Run `npm test` to compile the app and run the offline tests. Run `npm run test:smoke` after building to exercise Electron with simulated audio and API responses. The CI matrix runs both checks on macOS, Windows, and Linux. The sample file at `data/students.example.json` shows the student profile format. A new install starts with an empty student list.
+
+See the [contributor guide](CONTRIBUTING.md) for the source layout and the [changelog](CHANGELOG.md) for release notes.

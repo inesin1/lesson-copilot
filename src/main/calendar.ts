@@ -1,5 +1,5 @@
-import { CalendarLesson, StudentProfile } from './types.js'
-import { AppMessageError } from './i18n.cjs'
+import { CalendarLesson, StudentProfile } from '../shared/types.js'
+import { AppMessageError } from '../shared/i18n.cjs'
 
 interface RawEvent {
   uid: string;

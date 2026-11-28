@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, clipboard } from 'electron'
 import { AudioTee } from 'audiotee'
-import { LinuxAudio } from './dist/linux-audio.js'
+import { LinuxAudio } from './dist/main/audio/linux-audio.js'
 
 const platform = process.platform
 const fail = (error) => {
@@ -50,7 +50,7 @@ globalThis.fetch = async (url, { body }) => {
   }) } }] })
 }
 
-await import('./dist/main.js')
+await import('./dist/main/index.js')
 void app.whenReady().then(async () => {
   const window = BrowserWindow.getAllWindows()[0]
   if (window.webContents.isLoading()) {
@@ -122,6 +122,20 @@ void app.whenReady().then(async () => {
   await until("(async () => { const state = await window.api.getState(); return !state.recordingBusy && !state.isRecording })()")
   await evaluate("window.api.triggerAction('summary_hw')")
   assert.equal(copied, 'Practice a short example.')
+  window.webContents.send('transcript-line', { speaker: 'teacher', text: 'Third line', time: new Date().toISOString() })
+  await until("document.querySelector('#transcript')?.children.length === 3")
+  assert.equal(await evaluate("[...document.querySelectorAll('#transcript .line')].filter((row) => row.offsetHeight).length"), 2)
+  await evaluate("document.querySelector('#transcriptToggle').click(); true")
+  assert.equal(await evaluate("[...document.querySelectorAll('#transcript .line')].filter((row) => row.offsetHeight).length"), 3)
+
+  window.webContents.send('tutor-answer', { answer: '```js\n  const example = 42\n```' })
+  await until("Boolean(document.querySelector('.code-copy'))")
+  await evaluate("document.querySelector('.code-copy').click(); true")
+  await until("document.querySelector('#statusText').textContent.includes('Copied')")
+  assert.equal(copied, '  const example = 42\n')
+
+  await evaluate("document.querySelector('.menu-trigger').click(); document.querySelector('#solidBackground').click(); true")
+  assert.equal(await evaluate("document.body.classList.contains('solid-background')"), true)
   console.log(`Electron smoke passed on ${platform}: microphone, student channel, fallback, and recap.`)
   app.quit()
 }).catch(fail)

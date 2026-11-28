@@ -13,6 +13,6 @@
   },
   "include": [
     "src/**/*.ts",
-    "src/i18n.cjs"
+    "src/shared/i18n.cjs"
   ]
 }

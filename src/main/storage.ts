@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { AppMessageError, isLocale } from './i18n.cjs'
-import { LessonNote, StudentProfile } from './types.js'
+import { AppMessageError, isLocale } from '../shared/i18n.cjs'
+import { LessonNote, StudentProfile } from '../shared/types.js'
 
 type StudentInput = Partial<Omit<StudentProfile, 'history'>> & { name: string }
 

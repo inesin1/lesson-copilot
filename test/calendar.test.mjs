@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findCurrentOrUpcomingLesson } from '../dist/calendar.js';
+import { findCurrentOrUpcomingLesson } from '../dist/main/calendar.js';
 
 const emptyStudents = [];
 const feed = (...events) => `BEGIN:VCALENDAR\r\n${events.join('\r\n')}\r\nEND:VCALENDAR`;

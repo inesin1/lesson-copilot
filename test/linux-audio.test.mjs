@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
-import { LinuxAudio } from '../dist/linux-audio.js'
+import { LinuxAudio } from '../dist/main/audio/linux-audio.js'
 
 function fakeChild() {
   const child = new EventEmitter()

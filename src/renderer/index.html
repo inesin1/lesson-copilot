@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob:; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Lesson Copilot</title>
+  <link rel="stylesheet" href="renderer.css">
+</head>
+<body>
+  <header class="lesson-header">
+    <div class="lesson-row">
+      <button id="firstStudentBtn" class="first-student text-button" data-copy="addStudent">Add learner</button>
+      <select id="studentSelect" class="student-select" data-copy-attr="aria-label:student"></select>
+      <button id="recBtn" class="rec-btn" data-copy="record">Record</button>
+      <button class="icon-btn menu-trigger" popovertarget="overlayMenu" data-copy-attr="title:menu,aria-label:menu">···</button>
+    </div>
+    <div class="lesson-detail">
+      <input id="topicInput" class="topic-input" maxlength="300" data-copy-attr="aria-label:topic" data-copy-placeholder="topicPlaceholder" placeholder="Topic or skill">
+      <button class="text-button notes-trigger" popovertarget="notesPanel" data-copy="context">Notes</button>
+    </div>
+  </header>
+
+  <div id="overlayMenu" class="flyout" popover>
+    <button id="addStudentBtn" class="text-button" data-copy="addStudent">Add learner</button>
+    <button id="editStudentBtn" class="text-button" data-copy="editStudent">Edit learner</button>
+    <button id="calSyncBtn" class="text-button" data-copy="calendarSync">Refresh calendar</button>
+    <div class="menu-rule"></div>
+    <button class="tool-button" data-act="topics"><span data-copy="topics">Discussion prompts</span><kbd data-shortcut="1">⌘⇧1</kbd></button>
+    <button class="tool-button" data-act="errors"><span data-copy="errors">Review mistakes</span><kbd data-shortcut="3">⌘⇧3</kbd></button>
+    <button class="tool-button" data-act="screen"><span data-copy="screen">Use screen</span><kbd data-shortcut="S">⌘⇧S</kbd></button>
+    <div class="menu-rule"></div>
+    <label class="menu-setting"><span data-copy="language">Language</span>
+      <select id="localeSelect" class="locale-select" aria-label="Language">
+        <option value="en">EN</option><option value="ru">RU</option><option value="de">DE</option>
+      </select>
+    </label>
+    <label class="menu-setting"><span data-copy="solidBackground">Solid background</span><input id="solidBackground" type="checkbox"></label>
+    <div class="menu-rule"></div>
+    <button id="newLessonBtn" class="text-button" data-copy="newLesson">New lesson</button>
+    <button id="hideBtn" class="text-button" data-copy="hide">Hide window</button>
+    <button id="quitBtn" class="text-button" data-copy="quit">Quit</button>
+  </div>
+
+  <div id="notesPanel" class="flyout notes-panel" popover>
+    <button id="grabClipBtn" class="text-button" data-copy="addContext">Add copied text</button>
+    <div id="ctxInfo" class="context-content"></div>
+  </div>
+
+  <div id="calBanner" class="cal-banner" role="status">
+    <span id="calText"></span>
+    <button id="calCreateBtn" class="text-button" data-copy="createProfile">Add learner</button>
+  </div>
+
+  <main class="workbench">
+    <section id="answerPanel" class="answer-section" data-copy-attr="aria-label:response" aria-label="Copilot response">
+      <div id="answerMeta" class="answer-meta"></div>
+      <div class="answer-heading">
+        <div id="answer" class="answer" aria-live="polite"></div>
+        <button id="copyAnswerBtn" class="text-button copy-button" data-copy="copy">Copy</button>
+      </div>
+    </section>
+    <div class="composer">
+      <form id="askForm" class="ask-bar">
+        <input id="customAskInput" maxlength="3000" data-copy-attr="aria-label:ask" data-copy-placeholder="askPlaceholder" placeholder="Ask your copilot…" autocomplete="off">
+        <button id="customAskBtn" class="ask-button" type="submit" data-copy-attr="aria-label:ask" aria-label="Ask">↵</button>
+      </form>
+      <div class="quick-tools" data-copy-attr="aria-label:teachingTools">
+        <button class="tool-button" data-act="exercise"><span data-copy="exercise">Quick exercise</span><kbd data-shortcut="2">⌘⇧2</kbd></button>
+        <button class="tool-button" data-act="explain"><span data-copy="explain">Explain a concept</span><kbd data-shortcut="4">⌘⇧4</kbd></button>
+        <button class="tool-button recap" data-act="summary_hw" hidden><span data-copy="summary">Lesson recap</span><kbd data-shortcut="5">⌘⇧5</kbd></button>
+      </div>
+    </div>
+  </main>
+
+  <section id="conversation" class="conversation" hidden>
+    <button id="transcriptToggle" class="transcript-toggle" type="button" aria-controls="transcript" aria-expanded="false">
+      <span data-copy="transcript">Transcript</span><span class="transcript-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div id="transcript" class="transcript-box" role="log" aria-live="polite"></div>
+  </section>
+
+  <footer class="status">
+    <span id="liveDot" class="dot" aria-hidden="true"></span>
+    <span id="statusText" role="status" aria-live="polite">Ready</span>
+  </footer>
+
+  <dialog id="studentModal" class="profile-dialog" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <strong id="modalTitle">Learner profile</strong>
+      <button id="closeModalBtn" class="icon-btn" data-copy-attr="title:close" aria-label="Close">×</button>
+    </div>
+    <div class="modal-fields">
+      <input type="hidden" id="mId">
+      <label class="field"><span data-copy="name">Name</span><input id="mName" maxlength="300" autocomplete="name"></label>
+      <label class="field"><span data-copy="subject">Subject</span><input id="mSubject" maxlength="200" autocomplete="off"></label>
+      <label class="field"><span data-copy="level">Level</span><input id="mLevel" maxlength="100" autocomplete="off"></label>
+      <label class="field"><span data-copy="responseLanguage">Recap language</span>
+        <select id="mResponseLanguage"><option value="" data-copy="followUI">Follow app language</option><option value="en">English</option><option value="ru">Русский</option><option value="de">Deutsch</option></select>
+      </label>
+      <label class="field"><span data-copy="aliases">Calendar names</span><input id="mAliases" maxlength="1000" data-copy-placeholder="aliasesHint" placeholder="Separate names with commas"></label>
+      <label class="field"><span data-copy="goals">Learning goals</span><textarea id="mGoals" rows="2" maxlength="3000"></textarea></label>
+      <label class="field"><span data-copy="interests">Interests</span><input id="mInterests" maxlength="3000"></label>
+      <label class="field"><span data-copy="notes">Teaching notes</span><textarea id="mNotes" rows="3" maxlength="10000"></textarea></label>
+      <section id="historyWrap" class="history-section">
+        <h2 data-copy="history">Previous lessons</h2>
+        <div id="mHistory" class="history-list"></div>
+      </section>
+      <p id="modalError" class="modal-error" role="alert"></p>
+    </div>
+    <div class="modal-foot">
+      <button id="deleteStudentBtn" class="text-button danger" data-copy="delete">Delete learner</button>
+      <div class="modal-actions">
+        <button id="cancelModalBtn" class="text-button" data-copy="cancel">Cancel</button>
+        <button id="saveStudentBtn" class="save-button" data-copy="save">Save profile</button>
+      </div>
+    </div>
+  </dialog>
+  <script src="../shared/i18n.cjs"></script>
+  <script src="locale.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

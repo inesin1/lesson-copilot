@@ -133,6 +133,43 @@ function getActiveStudent() {
   return state.students.find((s) => s.id === state.activeStudentId);
 }
 
+const overlayMenu = document.getElementById('overlayMenu');
+const notesPanel = document.getElementById('notesPanel');
+const conversation = document.getElementById('conversation');
+const transcriptToggle = document.getElementById('transcriptToggle');
+const solidBackground = document.getElementById('solidBackground');
+
+solidBackground.checked = localStorage.getItem('solidBackground') === 'true';
+document.body.classList.toggle('solid-background', solidBackground.checked);
+solidBackground.onchange = () => {
+  document.body.classList.toggle('solid-background', solidBackground.checked);
+  localStorage.setItem('solidBackground', String(solidBackground.checked));
+};
+
+transcriptToggle.onclick = () => {
+  const expanded = transcriptToggle.getAttribute('aria-expanded') === 'false';
+  transcriptToggle.setAttribute('aria-expanded', String(expanded));
+  conversation.classList.toggle('expanded', expanded);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+};
+
+function renderAnswer(answer) {
+  answerEl.classList.remove('empty-answer');
+  answerEl.innerHTML = renderLightMarkdown(answer);
+  for (const block of answerEl.querySelectorAll('pre')) {
+    const text = block.textContent;
+    const copyButton = document.createElement('button');
+    copyButton.type = 'button';
+    copyButton.className = 'text-button code-copy';
+    copyButton.textContent = copy('copyCode');
+    copyButton.onclick = () => run(() => window.api.copyText(text));
+    const snippet = document.createElement('div');
+    snippet.className = 'code-snippet';
+    block.replaceWith(snippet);
+    snippet.append(copyButton, block);
+  }
+}
+
 function renderState() {
   window.lessonCopilotLocale.apply(state.locale);
   const shortcutPrefix = state.platform === 'darwin' ? '⌘⇧' : 'Ctrl+Shift+';
@@ -145,12 +182,13 @@ function renderState() {
   for (const s of state.students) {
     const opt = document.createElement('option');
     opt.value = s.id;
-    opt.textContent = `${s.name}${s.subject ? ` · ${s.subject}` : ''}${s.level ? ` · ${s.level}` : ''}`;
+    opt.textContent = `${s.name}${s.level ? ` · ${s.level}` : ''}`;
     if (s.id === state.activeStudentId) opt.selected = true;
     studentSelect.appendChild(opt);
   }
 
   const active = getActiveStudent();
+  studentSelect.title = active?.subject || '';
   if (!state.lastRawAnswer) {
     answerEl.textContent = active ? copy('emptyAnswer') : '';
     answerEl.classList.add('empty-answer');
@@ -160,6 +198,8 @@ function renderState() {
     topicInput.value = active?.currentTopic || '';
   }
   topicInput.disabled = !active;
+  studentSelect.hidden = !active;
+  document.getElementById('firstStudentBtn').hidden = Boolean(active);
   studentSelect.disabled = !active || contextLocked();
   addStudentBtn.disabled = contextLocked();
   editStudentBtn.disabled = !active;
@@ -176,6 +216,9 @@ function renderState() {
   for (const button of document.querySelectorAll('[data-act]')) {
     button.disabled = actionDisabled || (button.dataset.act === 'summary_hw' && (state.isRecording || state.summarySaved));
   }
+  document.querySelector('.recap').hidden = !active || state.isRecording || state.summarySaved ||
+    (!state.hasLesson && !active.currentTopic);
+  document.querySelector('.notes-trigger').classList.toggle('has-notes', Boolean(state.classroomNotes));
   customAskInput.disabled = actionDisabled;
   document.getElementById('customAskBtn').disabled = actionDisabled;
   document.getElementById('grabClipBtn').disabled = !active;
@@ -350,6 +393,7 @@ async function startWindowsSystemAudio(request) {
 
 // === Modal ===
 function openStudentModal(student, prefillName = '') {
+  overlayMenu.hidePopover();
   if (student) {
     modalTitle.textContent = student.name;
     mId.value = student.id;
@@ -473,6 +517,7 @@ topicInput.onkeydown = (event) => {
 };
 
 document.getElementById('calSyncBtn').onclick = () => run(async () => {
+  overlayMenu.hidePopover();
   showStatus({ key: 'calendarChecking' });
   const result = await window.api.syncCalendar();
   if (!result.configured) showStatus({ key: 'calendarSetup' });
@@ -483,7 +528,7 @@ document.getElementById('calSyncBtn').onclick = () => run(async () => {
 
 calCreateBtn.onclick = () => openStudentModal(null, state.pendingCalendarName || '');
 editStudentBtn.onclick = () => openStudentModal(getActiveStudent());
-addStudentBtn.onclick = () => openStudentModal(null);
+addStudentBtn.onclick = document.getElementById('firstStudentBtn').onclick = () => openStudentModal(null);
 document.getElementById('closeModalBtn').onclick = closeStudentModal;
 document.getElementById('cancelModalBtn').onclick = closeStudentModal;
 
@@ -533,7 +578,10 @@ deleteStudentBtn.onclick = async () => {
 
 document.getElementById('grabClipBtn').onclick = () => run(window.api.grabClipboardContext);
 for (const button of document.querySelectorAll('[data-act]')) {
-  button.onclick = () => run(() => window.api.triggerAction(button.dataset.act));
+  button.onclick = () => {
+    overlayMenu.hidePopover();
+    void run(() => window.api.triggerAction(button.dataset.act));
+  };
 }
 function sendCustomAsk() {
   const question = customAskInput.value.trim();
@@ -542,11 +590,12 @@ function sendCustomAsk() {
 }
 copyAnswerBtn.onclick = () => run(() => window.api.copyText(state.lastRawAnswer));
 newLessonBtn.onclick = () => run(async () => {
+  overlayMenu.hidePopover();
   if (await confirmReset('confirmNew')) {
     await window.api.newLesson();
   }
 });
-document.getElementById('hideBtn').onclick = () => window.api.hideWindow();
+document.getElementById('hideBtn').onclick = () => { overlayMenu.hidePopover(); window.api.hideWindow(); };
 document.getElementById('quitBtn').onclick = () => run(async () => {
   if (await confirmReset('confirmQuit')) window.api.quitApp();
 });
@@ -564,6 +613,7 @@ function appendTranscript(line) {
   row.classList.toggle('teacher-line', line.speaker === 'teacher');
   row.append(time, speaker, document.createTextNode(line.text));
   transcriptEl.appendChild(row);
+  conversation.hidden = false;
   if (transcriptEl.childElementCount > 100) transcriptEl.firstElementChild.remove();
 }
 window.api.onTranscript((line) => {
@@ -573,9 +623,8 @@ window.api.onTranscript((line) => {
 
 window.api.onAnswer(({ answer, meta }) => {
   state.lastRawAnswer = answer;
-  answerEl.classList.remove('empty-answer');
-  answerEl.innerHTML = renderLightMarkdown(answer);
-  answerEl.scrollTop = 0;
+  renderAnswer(answer);
+  document.getElementById('answerPanel').scrollTop = 0;
   copyAnswerBtn.classList.add('show');
   visibleMeta = meta || null;
   answerMeta.textContent = message(visibleMeta);
@@ -585,6 +634,10 @@ window.api.onAnswer(({ answer, meta }) => {
 window.api.onStatus(showStatus);
 window.api.onLessonReset(() => {
   transcriptEl.replaceChildren();
+  conversation.hidden = true;
+  conversation.classList.remove('expanded');
+  transcriptToggle.setAttribute('aria-expanded', 'false');
+  notesPanel.hidePopover();
   answerEl.replaceChildren();
   state.lastRawAnswer = '';
   copyAnswerBtn.classList.remove('show');
@@ -600,7 +653,7 @@ function applyState(next) {
   renderState();
   renderCalendar(next.calendar);
   if (previousLocale !== state.locale) {
-    if (state.lastRawAnswer) answerEl.innerHTML = renderLightMarkdown(state.lastRawAnswer);
+    if (state.lastRawAnswer) renderAnswer(state.lastRawAnswer);
     answerMeta.textContent = message(visibleMeta);
     showStatus(visibleStatus);
     transcriptEl.replaceChildren();

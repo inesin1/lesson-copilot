@@ -3,9 +3,9 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { generateSummaryAndHomework, transcribeAudio } from '../dist/openrouter.js'
-import { StudentStore } from '../dist/storage.js'
-import { VadSegmenter } from '../dist/wav.js'
+import { generateSummaryAndHomework, transcribeAudio } from '../dist/main/copilot/openrouter.js'
+import { StudentStore } from '../dist/main/storage.js'
+import { VadSegmenter } from '../dist/main/audio/wav.js'
 
 function temporaryStore(t) {
   const root = mkdtempSync(path.join(tmpdir(), 'rki-store-'))

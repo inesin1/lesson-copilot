@@ -1,6 +1,6 @@
 import { STT_SYSTEM_PROMPT, buildSummaryHwPrompt, buildTutorPrompt } from './prompts.js'
-import { StudentProfile, SummaryHwResult, TutorAction, Locale } from './types.js'
-import { AppMessageError } from './i18n.cjs'
+import { StudentProfile, SummaryHwResult, TutorAction, Locale } from '../../shared/types.js'
+import { AppMessageError } from '../../shared/i18n.cjs'
 
 const DEFAULT_MODEL = 'google/gemini-3.1-flash-lite'
 

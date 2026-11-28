@@ -7,18 +7,18 @@ import {
   type IpcMainEvent, type IpcMainInvokeEvent,
 } from 'electron'
 import { AudioTee, type AudioTeeEvents } from 'audiotee'
-import { LinuxAudio } from './linux-audio.js'
-import { VadSegmenter } from './wav.js'
+import { LinuxAudio } from './audio/linux-audio.js'
+import { VadSegmenter } from './audio/wav.js'
 import { StudentStore } from './storage.js'
 import { findCurrentOrUpcomingLesson } from './calendar.js'
-import { askTutor, generateSummaryAndHomework, requireApiKey, transcribeAudio } from './openrouter.js'
-import { AppMessageError, isLocale, t } from './i18n.cjs'
-import type { CalendarSyncResult, Locale, LocalizedMessage, TutorAction, Utterance } from './types.js'
+import { askTutor, generateSummaryAndHomework, requireApiKey, transcribeAudio } from './copilot/openrouter.js'
+import { AppMessageError, isLocale, t } from '../shared/i18n.cjs'
+import type { CalendarSyncResult, Locale, LocalizedMessage, TutorAction, Utterance } from '../shared/types.js'
 
-const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const APP_NAME = 'Lesson Copilot'
 const platform = process.platform
-const RENDERER = path.join(PROJECT_ROOT, 'src', 'renderer.html')
+const RENDERER = path.join(PROJECT_ROOT, 'src', 'renderer', 'index.html')
 dotenv.config({ path: path.join(PROJECT_ROOT, '.env') })
 
 app.setName(APP_NAME)
@@ -456,20 +456,20 @@ async function grabClipboardIntoContext(): Promise<void> {
 function createOverlay(): void {
   const { x, y, width, height } = screen.getPrimaryDisplay().workArea
   const window = new BrowserWindow({
-    width: Math.min(width, 470),
-    height: Math.min(height, 730),
+    width: Math.min(width, 440),
+    height: Math.min(height, 480),
     minWidth: 375,
-    minHeight: 500,
-    x: x + Math.max(0, width - 490),
-    y: y + Math.min(20, Math.max(0, height - 730)),
-    transparent: platform === 'darwin',
-    backgroundColor: platform === 'darwin' ? '#00000000' : '#181a1d',
+    minHeight: 420,
+    x: x + Math.max(0, width - 460),
+    y: y + Math.min(20, Math.max(0, height - 480)),
+    transparent: true,
+    backgroundColor: '#00000000',
     frame: false,
     alwaysOnTop: true,
     hasShadow: false,
     resizable: true,
     webPreferences: {
-      preload: path.join(PROJECT_ROOT, 'src', 'preload.cjs'),
+      preload: path.join(PROJECT_ROOT, 'src', 'preload', 'index.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
