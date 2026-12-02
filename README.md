@@ -60,6 +60,8 @@ Headphones help keep the two channels separate. If one source is unavailable, th
 3. Pause the recording to keep the current lesson open. When you ask for a recap, the copilot waits for the last audio, saves the recap and homework to the student's history, and copies the student-facing message for you to review and share.
 4. Choose **New lesson** or switch students when you're ready to clear the current transcript and notes.
 
+Turn on **Auto-answer questions** for short suggested replies while recording. When the system audio transcript marks a student turn as a question, the copilot sends it and recent lesson context to OpenRouter and shows a draft in the overlay. Replies arrive after transcription and depend on the connection and model. Manual actions take priority, and pausing the recording stops automatic replies.
+
 | macOS | Windows / Linux | Action |
 | --- | --- | --- |
 | `⌘⇧H` | `Ctrl+Shift+H` | Show or hide the overlay |

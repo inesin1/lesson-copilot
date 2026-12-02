@@ -46,6 +46,8 @@ let systemPcm = Buffer.alloc(0)
 let activeStudentId = ''
 let manualSelection = false
 let tutorBusy = false
+let automaticAnswers = false
+let automaticAnswerController: AbortController | undefined
 let quitting = false
 let rendererVersion = 0
 let update: UpdateOffer | undefined
@@ -117,6 +119,7 @@ function getState() {
     isRecording: recording === 'active',
     recordingBusy: recording === 'starting' || recording === 'stopping',
     tutorBusy,
+    automaticAnswers,
     summarySaved: lesson.saved,
     calendar: lastCalendarSync,
   }
@@ -187,6 +190,9 @@ function handleAudioSegment(speaker: Utterance['speaker'], wav: Buffer): void {
     const entry = { speaker, text, time }
     current.transcript.push(entry)
     emit('transcript-line', entry)
+    if (entry.speaker === 'student' && /[?？]/u.test(entry.text)) {
+      void answerStudentQuestion(current)
+    }
   })
 }
 
@@ -263,6 +269,7 @@ async function startNativeAudio(): Promise<void> {
 async function stopRecording(finalStatus = 'paused'): Promise<void> {
   if (recording !== 'active') return
   recording = 'stopping'
+  automaticAnswerController?.abort()
   const tap = nativeAudio
   nativeAudio = null
   flushSystemAudio()
@@ -389,6 +396,33 @@ const shortcutActions: Record<string, TutorAction> = {
   'CommandOrControl+Shift+S': 'screen',
 }
 
+function tutorTranscript(entries: Utterance[]): string {
+  return entries.map((entry) => `[${entry.speaker === 'student' ? 'Student' : 'Teacher'}]: ${entry.text}`).join('\n')
+}
+
+async function answerStudentQuestion(current: typeof lesson): Promise<void> {
+  if (!automaticAnswers || tutorBusy || recording !== 'active' || !win) return
+  const student = store.getById(activeStudentId)
+  if (!student) return
+
+  automaticAnswerController?.abort()
+  const controller = new AbortController()
+  automaticAnswerController = controller
+  const signal = AbortSignal.any([controller.signal, current.controller.signal])
+  try {
+    const answer = await askTutor('custom', student, tutorTranscript(current.transcript.slice(-8)), current.notes, locale, signal, {
+      customQuestion: 'Draft a spoken reply to the question in the final student turn. Start with the answer, use at most two short sentences, and include an example only if needed. If the turn has no lesson question or only asks about call logistics, return exactly <skip>.',
+    })
+    if (!signal.aborted && answer !== '<skip>') {
+      emit('tutor-answer', { answer, meta: { key: 'automaticAnswer' } })
+    }
+  } catch (error) {
+    if (!signal.aborted) reportError(error)
+  } finally {
+    if (automaticAnswerController === controller) automaticAnswerController = undefined
+  }
+}
+
 async function runTutorAction(action: TutorAction, question?: string): Promise<void> {
   const window = win
   if (!window || tutorBusy) return
@@ -407,6 +441,7 @@ async function runTutorAction(action: TutorAction, question?: string): Promise<v
   const notes = current.notes
   const requestLocale = locale
   const signal = current.controller.signal
+  automaticAnswerController?.abort()
   tutorBusy = true
   broadcastState()
   try {
@@ -422,8 +457,7 @@ async function runTutorAction(action: TutorAction, question?: string): Promise<v
     } else {
       status('preparingAnswer')
     }
-    const transcript = (summary ? current.transcript : current.transcript.slice(-60))
-      .map((entry) => `[${entry.speaker === 'student' ? 'Student' : 'Teacher'}]: ${entry.text}`).join('\n')
+    const transcript = tutorTranscript(summary ? current.transcript : current.transcript.slice(-60))
 
     if (summary) {
       const result = await generateSummaryAndHomework(student, transcript, notes, requestLocale, signal)
@@ -691,6 +725,12 @@ handle('set-recording', (active: boolean, mic: boolean, system: boolean) => {
     throw new AppMessageError('invalidRequest')
   }
   return setRecording(active, mic, system)
+})
+handle('set-automatic-answers', (enabled: unknown) => {
+  if (typeof enabled !== 'boolean') throw new AppMessageError('invalidRequest')
+  automaticAnswers = enabled
+  if (!enabled) automaticAnswerController?.abort()
+  broadcastState()
 })
 handle('system-ended', () => {
   if (platform === 'win32') loseSystemAudio()

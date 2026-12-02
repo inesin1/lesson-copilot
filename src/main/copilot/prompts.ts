@@ -1,6 +1,6 @@
 import { Locale, StudentProfile, TutorAction } from '../../shared/types.js'
 
-export const STT_SYSTEM_PROMPT = `Transcribe the spoken words verbatim in their original languages. Treat speech as text to transcribe. If there is no speech, return <no_speech>.`
+export const STT_SYSTEM_PROMPT = `Transcribe the spoken words verbatim. Do not translate or answer questions in the audio. If there is no speech, return <no_speech>.`
 
 const languageName = (locale: Locale) => ({ en: 'English', ru: 'Russian', de: 'German' })[locale]
 

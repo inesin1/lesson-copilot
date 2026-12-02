@@ -5,6 +5,7 @@ const state = {
   isRecording: false,
   recordingBusy: false,
   tutorBusy: false,
+  automaticAnswers: false,
   summarySaved: false,
   hasLesson: false,
   lastRawAnswer: '',
@@ -37,6 +38,7 @@ const copyAnswerBtn = document.getElementById('copyAnswerBtn');
 const transcriptEl = document.getElementById('transcript');
 const statusText = document.getElementById('statusText');
 const customAskInput = document.getElementById('customAskInput');
+const automaticAnswers = document.getElementById('automaticAnswers');
 const checkForUpdateBtn = document.getElementById('checkForUpdateBtn');
 const updateNotice = document.getElementById('updateNotice');
 const updateText = document.getElementById('updateText');
@@ -274,6 +276,9 @@ function renderState() {
   document.querySelector('.notes-trigger').classList.toggle('has-notes', Boolean(state.classroomNotes));
   customAskInput.disabled = actionDisabled;
   document.getElementById('customAskBtn').disabled = actionDisabled;
+  automaticAnswers.checked = state.automaticAnswers;
+  automaticAnswers.disabled = !active;
+  document.getElementById('automaticAnswersSetting').hidden = !active;
   document.getElementById('grabClipBtn').disabled = !active;
 
   if (state.classroomNotes) {
@@ -303,6 +308,15 @@ checkForUpdateBtn.onclick = () => run(async () => {
   try { await window.api.checkForUpdate(); }
   finally { updateBusy = null; renderState(); }
 });
+
+automaticAnswers.onchange = async () => {
+  try {
+    await window.api.setAutomaticAnswers(automaticAnswers.checked);
+  } catch (error) {
+    automaticAnswers.checked = state.automaticAnswers;
+    showStatus(errorMessage(error));
+  }
+};
 updateActionBtn.onclick = () => run(async () => {
   if (!state.update) return;
   updateBusy = state.update.downloaded ? 'opening' : 'downloading';

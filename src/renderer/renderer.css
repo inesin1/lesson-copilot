@@ -126,6 +126,8 @@ input::placeholder { color: var(--muted); opacity: .8; }
 .ask-bar { display: flex; border-bottom: 1px solid var(--border); gap: 6px; }
 .ask-bar input { flex: 1; border: 0; background: transparent; padding: 6px 2px; }
 .ask-button { width: 30px; color: var(--accent); font-size: 16px; }
+.automatic-answers-setting { display: flex; align-items: center; gap: 6px; padding: 2px 3px; color: var(--muted); font-size: 11px; }
+.automatic-answers-setting input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
 .quick-tools { display: flex; gap: 3px; flex-wrap: wrap; padding-block-start: 4px; }
 .tool-button { display: flex; gap: 6px; align-items: center; min-height: 27px; padding: 3px 6px; font-size: 11px; text-align: start; }
 .tool-button kbd { color: var(--muted); font: 10px var(--mono); white-space: nowrap; }

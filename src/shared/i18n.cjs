@@ -25,6 +25,7 @@
     preparingRecap: ['Preparing the recap…', 'Готовлю итог урока…', 'Zusammenfassung wird vorbereitet…'],
     recapNeedsContext: ['Add a lesson topic or notes before generating the recap.', 'Добавьте тему или заметки к уроку, чтобы создать итог.', 'Fügen Sie ein Stundenthema oder Notizen hinzu, bevor Sie die Zusammenfassung erstellen.'],
     preparingAnswer: ['Preparing an answer…', 'Готовлю ответ…', 'Antwort wird vorbereitet…'],
+    automaticAnswer: ['Suggested reply', 'Черновик ответа', 'Antwortvorschlag'],
     recapCopied: ['Saved to {name}’s history and copied', 'Сохранено в истории ученика {name} и скопировано', 'Im Verlauf von {name} gespeichert und kopiert'],
     recapSavedNotCopied: ['Saved to history. Use Copy to copy the recap.', 'Итог сохранён. Нажмите «Копировать», чтобы взять текст.', 'Im Verlauf gespeichert. Verwenden Sie „Kopieren“, um den Text zu übernehmen.'],
     recapSaved: ['Recap saved', 'Итог сохранён', 'Zusammenfassung gespeichert'],

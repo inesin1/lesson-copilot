@@ -26,6 +26,8 @@ delete process.env.CALENDAR_ICAL_URL
 delete process.env.GOOGLE_CALENDAR_ICAL_URL
 
 let copied
+let transcribedText = 'Practice a short example.'
+let automaticRequests = 0
 clipboard.writeText = async (text) => { copied = text }
 let nativeAudio
 let systemUnavailable = false
@@ -49,10 +51,15 @@ globalThis.fetch = async (url, { body }) => {
     assert.equal(wav.readUInt32LE(24), 16000)
     return Response.json({
       status: 'completed',
-      output: [{ type: 'message', content: [{ type: 'output_text', text: 'Practice a short example.' }] }],
+      output: [{ type: 'message', content: [{ type: 'output_text', text: transcribedText }] }],
     })
   }
   assert.deepEqual(request.models, ['google/gemini-3.1-flash-lite', 'openai/gpt-4.1-mini'])
+  if (!request.response_format) {
+    automaticRequests++
+    assert.match(request.messages[1].content, /\[Student\]: Why do we use a loop\?/)
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'A loop repeats a block of code.' } }] })
+  }
   return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
     chatMessage: 'Practice a short example.',
     internalSummary: 'Practiced an example.',
@@ -98,21 +105,23 @@ void app.whenReady().then(async () => {
     const audio = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const track of audio.getTracks()) track.stop();
 
-    async function tone() {
+    async function tone(silent = false) {
       const context = new AudioContext();
       const oscillator = context.createOscillator();
       const destination = context.createMediaStreamDestination();
-      oscillator.connect(destination);
+      const gain = context.createGain();
+      gain.gain.value = silent ? 0 : 1;
+      oscillator.connect(gain).connect(destination);
       oscillator.start();
       await context.resume();
       destination.stream.getTracks()[0].addEventListener('ended', () => context.close(), { once: true });
       return destination.stream;
     }
 
-    navigator.mediaDevices.getUserMedia = tone;
+    navigator.mediaDevices.getUserMedia = () => tone();
     navigator.mediaDevices.getDisplayMedia = async () => {
       if (window.testSystemUnavailable) throw new Error('Test loopback unavailable');
-      const audio = await tone();
+      const audio = await tone(true);
       const canvas = document.createElement('canvas');
       canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
       window.testVideoTrack = canvas.captureStream(1).getVideoTracks()[0];
@@ -125,17 +134,40 @@ void app.whenReady().then(async () => {
   await until("document.querySelector('#statusText').textContent.includes('microphone and system audio')")
   if (platform === 'win32') {
     assert.equal(await evaluate('window.testVideoTrack.readyState'), 'ended')
-  } else {
-    const sound = Buffer.alloc(8000)
-    for (let offset = 0; offset < sound.length; offset += 2) sound.writeInt16LE(1200, offset)
-    nativeAudio.emit('data', { data: sound.subarray(0, 3287) })
-    nativeAudio.emit('data', { data: sound.subarray(3287) })
   }
+
+  async function sendStudentClip(text) {
+    transcribedText = text
+    if (platform === 'win32') {
+      await evaluate(`window.api.sendSystemPcm(new Int16Array(4000).fill(1200).buffer);
+        for (let i = 0; i < 6; i++) window.api.sendSystemPcm(new Int16Array(4000).buffer); true`)
+    } else {
+      const sound = Buffer.alloc(8000)
+      for (let offset = 0; offset < sound.length; offset += 2) sound.writeInt16LE(1200, offset)
+      nativeAudio.emit('data', { data: sound.subarray(0, 3287) })
+      nativeAudio.emit('data', { data: sound.subarray(3287) })
+      nativeAudio.emit('data', { data: Buffer.alloc(48000) })
+    }
+    await until(`document.querySelector('#transcript').textContent.includes(${JSON.stringify(text)})`)
+  }
+
+  assert.equal((await evaluate('window.api.getState()')).automaticAnswers, false)
+  await sendStudentClip('Can we use a loop?')
+  assert.equal(automaticRequests, 0)
+  await evaluate("document.querySelector('#automaticAnswers').click(); true")
+  await until("(async () => (await window.api.getState()).automaticAnswers)()")
+  await sendStudentClip("I think it's a loop.")
+  assert.equal(automaticRequests, 0)
+  await sendStudentClip('Why do we use a loop?')
+  await until("document.querySelector('#answerMeta').textContent === 'Suggested reply'")
+  await until("document.querySelector('#answer').textContent.includes('A loop repeats a block of code.')")
+  assert.equal(automaticRequests, 1)
+  transcribedText = 'Practice a short example.'
   await new Promise((resolve) => setTimeout(resolve, 900))
   await evaluate("document.querySelector('#recBtn').click(); true")
-  await until("(async () => { const state = await window.api.getState(); return !state.recordingBusy && state.transcript.length === 2 })()")
+  await until("(async () => { const state = await window.api.getState(); return !state.recordingBusy && state.transcript.length === 4 })()")
   const { transcript } = await evaluate('window.api.getState()')
-  assert.deepEqual(transcript.map(({ speaker }) => speaker).sort(), ['student', 'teacher'])
+  assert.deepEqual(transcript.map(({ speaker }) => speaker).sort(), ['student', 'student', 'student', 'teacher'])
 
   systemUnavailable = true
   await evaluate("window.testSystemUnavailable = true; document.querySelector('#recBtn').click(); true")
@@ -145,10 +177,10 @@ void app.whenReady().then(async () => {
   await evaluate("window.api.triggerAction('summary_hw')")
   assert.equal(copied, 'Practice a short example.')
   window.webContents.send('transcript-line', { speaker: 'teacher', text: 'Third line', time: new Date().toISOString() })
-  await until("document.querySelector('#transcript')?.children.length === 3")
+  await until("document.querySelector('#transcript')?.children.length === 5")
   assert.equal(await evaluate("[...document.querySelectorAll('#transcript .line')].filter((row) => row.offsetHeight).length"), 2)
   await evaluate("document.querySelector('#transcriptToggle').click(); true")
-  assert.equal(await evaluate("[...document.querySelectorAll('#transcript .line')].filter((row) => row.offsetHeight).length"), 3)
+  assert.equal(await evaluate("[...document.querySelectorAll('#transcript .line')].filter((row) => row.offsetHeight).length"), 5)
 
   window.webContents.send('tutor-answer', { answer: '```js\n  const example = 42\n```' })
   await until("Boolean(document.querySelector('.code-copy'))")
@@ -158,6 +190,6 @@ void app.whenReady().then(async () => {
 
   await evaluate("document.querySelector('.menu-trigger').click(); document.querySelector('#solidBackground').click(); true")
   assert.equal(await evaluate("document.body.classList.contains('solid-background')"), true)
-  console.log(`Electron smoke passed on ${platform}: microphone, student channel, fallback, and recap.`)
+  console.log(`Electron smoke passed on ${platform}: microphone, student channel, automatic replies, fallback, and recap.`)
   app.quit()
 }).catch(fail)

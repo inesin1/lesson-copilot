@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   newLesson: () => ipcRenderer.invoke('new-lesson'),
   syncCalendar: () => ipcRenderer.invoke('sync-calendar'),
   setRecording: (active, mic, system) => ipcRenderer.invoke('set-recording', active, mic, system),
+  setAutomaticAnswers: (enabled) => ipcRenderer.invoke('set-automatic-answers', enabled),
   sendMicPcm: (samples) => ipcRenderer.send('mic-pcm', new Uint8Array(samples)),
   micEnded: () => ipcRenderer.invoke('mic-ended'),
   sendSystemPcm: (samples) => ipcRenderer.send('system-pcm', new Uint8Array(samples)),
