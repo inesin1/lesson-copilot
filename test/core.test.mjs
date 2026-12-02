@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { generateSummaryAndHomework, transcribeAudio } from '../dist/main/copilot/openrouter.js'
+import { decodeError } from '../dist/shared/i18n.cjs'
 import { StudentStore } from '../dist/main/storage.js'
 import { VadSegmenter } from '../dist/main/audio/wav.js'
 
@@ -90,7 +91,7 @@ test('sends WAV through Responses API and parses text and silence', async (t) =>
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, 'https://openrouter.ai/api/v1/responses')
     const body = JSON.parse(options.body)
-    assert.equal(body.model, 'google/gemini-3.1-flash-lite')
+    assert.deepEqual(body.models, ['google/gemini-3.1-flash-lite', 'mistralai/voxtral-small-24b-2507'])
     assert.deepEqual(body.input[0].content[1], {
       type: 'input_audio', input_audio: { data: 'AQI=', format: 'wav' },
     })
@@ -115,8 +116,18 @@ test('rejects incomplete and malformed homework responses', async (t) => {
   const student = store.upsert({ name: 'Alex', subject: 'Mathematics' })
   let content = '{"chatMessage":"","internalSummary":"Summary","topErrors":[]}'
   let finishReason = 'stop'
-  t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ choices: [{ finish_reason: finishReason, message: { content } }] }))
+  const previousModel = process.env.TUTOR_MODEL
+  delete process.env.TUTOR_MODEL
+  t.after(() => {
+    if (previousModel !== undefined) process.env.TUTOR_MODEL = previousModel
+  })
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions')
+    const body = JSON.parse(options.body)
+    assert.deepEqual(body.models, ['google/gemini-3.1-flash-lite', 'openai/gpt-4.1-mini'])
+    assert.deepEqual(body.response_format, { type: 'json_object' })
+    return Response.json({ choices: [{ finish_reason: finishReason, message: { content } }] })
+  })
   const { signal } = new AbortController()
   const generate = () => generateSummaryAndHomework(student, 'Learner: Hello', '', 'en', signal)
   await assert.rejects(generate(), /APP_MESSAGE:/)
@@ -125,4 +136,40 @@ test('rejects incomplete and malformed homework responses', async (t) => {
   await assert.rejects(generate(), /APP_MESSAGE:/)
   finishReason = 'stop'
   assert.equal((await generate()).chatMessage, 'Practice problems')
+})
+
+test('gives installed users actionable OpenRouter errors without referring to .env', async (t) => {
+  const key = process.env.OPENROUTER_API_KEY
+  process.env.OPENROUTER_API_KEY = 'test-only'
+  t.after(() => {
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = key
+  })
+  let status = 404
+  const previousModel = process.env.STT_MODEL
+  process.env.STT_MODEL = 'custom/model'
+  t.after(() => {
+    if (previousModel === undefined) delete process.env.STT_MODEL
+    else process.env.STT_MODEL = previousModel
+  })
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const body = JSON.parse(options.body)
+    assert.equal(body.model, 'custom/model')
+    assert.equal(body.models, undefined)
+    return new Response(null, { status })
+  })
+  const transcribe = () => transcribeAudio(Buffer.from([1, 2]), new AbortController().signal)
+  for (const locale of ['en', 'ru', 'de']) {
+    await assert.rejects(transcribe(), (error) => {
+      assert.doesNotMatch(decodeError(locale, error), /\.env/)
+      assert.ok(decodeError(locale, error).includes('custom/model'))
+      return true
+    })
+  }
+  status = 401
+  await assert.rejects(transcribe(), (error) => {
+    assert.doesNotMatch(decodeError('en', error), /\.env/)
+    assert.match(decodeError('en', error), /OpenRouter settings/)
+    return true
+  })
 })

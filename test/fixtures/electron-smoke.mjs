@@ -17,6 +17,8 @@ setTimeout(() => fail(new Error('Electron smoke timed out')), 35000).unref()
 app.setPath('userData', fileURLToPath(new URL('./profile', import.meta.url)))
 app.commandLine.appendSwitch('use-fake-device-for-media-stream')
 delete process.env.OPENROUTER_API_KEY
+delete process.env.STT_MODEL
+delete process.env.TUTOR_MODEL
 safeStorage.isEncryptionAvailable = () => true
 safeStorage.getSelectedStorageBackend = () => 'test-keyring'
 safeStorage.encryptString = () => Buffer.from('encrypted-test-value')
@@ -39,7 +41,10 @@ Capture.prototype.isActive = () => true
 globalThis.fetch = async (url, { body }) => {
   const request = JSON.parse(body)
   if (url.endsWith('/responses')) {
-    const wav = Buffer.from(request.input[0].content[1].input_audio.data, 'base64')
+    assert.deepEqual(request.models, ['google/gemini-3.1-flash-lite', 'mistralai/voxtral-small-24b-2507'])
+    const audio = request.input[0].content[1].input_audio
+    assert.equal(audio.format, 'wav')
+    const wav = Buffer.from(audio.data, 'base64')
     assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
     assert.equal(wav.readUInt32LE(24), 16000)
     return Response.json({
@@ -47,6 +52,7 @@ globalThis.fetch = async (url, { body }) => {
       output: [{ type: 'message', content: [{ type: 'output_text', text: 'Practice a short example.' }] }],
     })
   }
+  assert.deepEqual(request.models, ['google/gemini-3.1-flash-lite', 'openai/gpt-4.1-mini'])
   return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
     chatMessage: 'Practice a short example.',
     internalSummary: 'Practiced an example.',

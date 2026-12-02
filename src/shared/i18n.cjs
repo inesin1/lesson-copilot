@@ -56,9 +56,9 @@
     apiKeySaved: ['OpenRouter key saved', 'Ключ OpenRouter сохранён', 'OpenRouter-Schlüssel gespeichert'],
     apiRequestFailed: ['OpenRouter could not process the request.', 'OpenRouter не смог обработать запрос.', 'OpenRouter konnte die Anfrage nicht verarbeiten.'],
     apiHttpError: ['OpenRouter returned HTTP {status}.', 'OpenRouter вернул HTTP {status}.', 'OpenRouter hat HTTP {status} zurückgegeben.'],
-    apiUnauthorized: ['OpenRouter rejected the API key. Check OPENROUTER_API_KEY in .env.', 'OpenRouter отклонил ключ. Проверьте OPENROUTER_API_KEY в .env.', 'OpenRouter hat den API-Schlüssel abgelehnt. Prüfen Sie OPENROUTER_API_KEY in .env.'],
-    apiBalance: ['OpenRouter declined the request. Check your balance.', 'OpenRouter отклонил запрос. Проверьте баланс.', 'OpenRouter hat die Anfrage abgelehnt. Prüfen Sie Ihr Guthaben.'],
-    apiModelUnavailable: ['OpenRouter could not find the configured model. Check .env.', 'OpenRouter не нашёл указанную модель. Проверьте .env.', 'OpenRouter konnte das eingestellte Modell nicht finden. Prüfen Sie .env.'],
+    apiUnauthorized: ['OpenRouter rejected the API key. Enter a valid key in OpenRouter settings.', 'OpenRouter отклонил ключ. Введите действующий ключ в настройках OpenRouter.', 'OpenRouter hat den API-Schlüssel abgelehnt. Geben Sie in den OpenRouter-Einstellungen einen gültigen Schlüssel ein.'],
+    apiBalance: ['OpenRouter reported insufficient credits (HTTP 402). Check your balance and API key spending limit.', 'OpenRouter сообщил о нехватке средств (HTTP 402). Проверьте баланс и лимит расходов для ключа API.', 'OpenRouter meldet unzureichendes Guthaben (HTTP 402). Prüfen Sie Ihr Guthaben und das Ausgabenlimit des API-Schlüssels.'],
+    apiModelUnavailable: ['OpenRouter found no eligible provider for {model} (HTTP 404). Check your OpenRouter privacy and provider settings.', 'OpenRouter не нашёл доступного провайдера для {model} (HTTP 404). Проверьте настройки конфиденциальности и провайдеров в OpenRouter.', 'OpenRouter hat keinen verfügbaren Anbieter für {model} gefunden (HTTP 404). Prüfen Sie die Datenschutz- und Anbietereinstellungen in OpenRouter.'],
     apiRateLimited: ['OpenRouter rate limit reached. Try again shortly.', 'Достигнут лимит запросов OpenRouter. Повторите попытку чуть позже.', 'OpenRouter-Anfragelimit erreicht. Versuchen Sie es gleich erneut.'],
     apiTimeout: ['OpenRouter took too long to respond.', 'OpenRouter не ответил вовремя.', 'OpenRouter hat nicht rechtzeitig geantwortet.'],
     apiUnavailable: ['Could not connect to OpenRouter.', 'Не удалось подключиться к OpenRouter.', 'Die Verbindung zu OpenRouter ist fehlgeschlagen.'],
@@ -72,7 +72,7 @@
   }
 
   const locales = ['en', 'ru', 'de']
-  const apiErrors = { 401: 'apiUnauthorized', 402: 'apiBalance', 404: 'apiModelUnavailable', 429: 'apiRateLimited' }
+  const apiErrors = { 401: 'apiUnauthorized', 402: 'apiBalance', 429: 'apiRateLimited' }
   const prefix = 'APP_MESSAGE:'
 
   /** Tests whether a value is a supported interface language. */

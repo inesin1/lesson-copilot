@@ -87,7 +87,7 @@ Calendar sync looks for a current lesson or one starting within 25 minutes. It s
 - OpenRouter receives audio during recording. Copilot requests send relevant profile details, notes, and transcript excerpts. The screen action also sends an image of the selected display. Allow screen capture if the system prompts you. Wayland may show a display picker. Get the participants' consent before recording and check what is visible before sending a screenshot.
 - Overlay exclusion from screen sharing depends on the operating system and the sharing app. The overlay can appear in a full-display share, including on Linux and in macOS apps using ScreenCaptureKit. To keep it off the shared display, share a specific window or hide the overlay. See the [Electron documentation](https://www.electronjs.org/docs/latest/api/browser-window#winsetcontentprotectionenable-macos-windows).
 
-You can override the default models with `STT_MODEL` and `TUTOR_MODEL`. The transcription model needs audio input. The copilot model needs image input for screen help and JSON mode for recaps.
+By default, OpenRouter tries Gemini 3.1 Flash Lite first. The fallback is Voxtral Small 24B for transcription and GPT-4.1 Mini for copilot actions. Your OpenRouter privacy and provider settings apply to both models in each request. You can choose a different model with `STT_MODEL` or `TUTOR_MODEL`. The transcription model needs audio input through the Responses API. The copilot model needs image input for screen help and JSON mode for recaps.
 
 ## Development
 
