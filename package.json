@@ -22,7 +22,7 @@
     "package": "npm run build && electron-builder --publish never"
   },
   "dependencies": {
-    "audiotee": "^0.0.6",
+    "audiotee": "^0.0.7",
     "dotenv": "^16.4.7"
   },
   "devDependencies": {
